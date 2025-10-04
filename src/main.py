@@ -16,7 +16,7 @@ def setup_logging(verbose: bool = True) -> None:
 
 
 def main() -> None:
-    setup_logging(verbose=False)
+    setup_logging(verbose=True)
     logging.debug("Starting GrokTypeBuilder...")
 
     builder = GrokTypeBuilder("./patterns/")

@@ -10,11 +10,11 @@ class GrokTypeBuilder:
         self.verbose: bool = verbose
         self.patterns_raw: dict[str, str] = {}
         self.dependency_graph = nx.DiGraph()
-        self.type_registry: dict[str, dict] = {}
+        self.type_registry: dict[str, pcre2.Pattern] = {}
         self.errors = []
         self.warnings = []
 
-    def build_registry(self) -> dict[str, dict] | None:
+    def build_registry(self) -> dict[str, pcre2.Pattern] | None:
         self.__load_patterns()
         if self.errors:
             logging.error("Aborting build due to previous errors.")
@@ -162,7 +162,7 @@ class GrokTypeBuilder:
             raw_body = self.patterns_raw[name]
             compiled = None
 
-            # 1️⃣ Resolve nested %{TYPE} references recursively
+            # Resolve nested %{TYPE} references recursively
             resolved_body = self.__resolve_pattern(name)
             if not resolved_body:
                 msg = f"Failed to resolve {name}"
@@ -170,14 +170,14 @@ class GrokTypeBuilder:
                 self.warnings.append(msg)
                 continue
 
-            # 2️⃣ Normalize PCRE constructs AFTER resolution
+            # Normalize PCRE constructs AFTER resolution
             safe_body = pcre2.sub(r"\\h", r"[ \t]", resolved_body)
             safe_body = pcre2.sub(r"\(\?<([A-Za-z0-9_]+)>", r"(?P<\1>", safe_body)
 
-            # 3️⃣ Normalize pseudo-named groups (like (?<[rails][controller]>...))
+            # Normalize pseudo-named groups (like (?<[rails][controller]>...))
             safe_body = self.__normalize_pseudo_named_groups(safe_body)
 
-            # 4️⃣ Compile pattern
+            # Compile pattern
             try:
                 compiled = pcre2.compile(safe_body)
             except Exception as e1:
@@ -193,12 +193,8 @@ class GrokTypeBuilder:
                     continue
 
 
-            # 5️⃣ Store result
-            self.type_registry[name] = {
-                "name": name,
-                "regex": resolved_body,
-                "compiled": compiled
-            }
+            # Store result
+            self.type_registry[name] = compiled
             logging.debug(f"Compiled base pattern {name}")
 
     def __normalize_pseudo_named_groups(self, pattern: str) -> str:
