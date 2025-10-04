@@ -2,7 +2,6 @@ import logging
 import pcre2
 import re
 import networkx as nx
-from pathlib import Path
 
 class GrokTypeBuilder:
     def __init__(self, patterns_raw: dict[str, str], verbose: bool = True):
@@ -15,7 +14,6 @@ class GrokTypeBuilder:
         self.warnings = []
 
     def build_registry(self) -> dict[str, pcre2.Pattern] | None:
-        # self.__load_patterns()
         if self.errors:
             logging.error("Aborting build due to previous errors.")
             return None
@@ -24,41 +22,6 @@ class GrokTypeBuilder:
         self.__classify_patterns()
         self.__compile_base_types()
         return self.type_registry
-
-    # def __load_patterns(self) -> None:
-    #     logging.debug(f"Checking {self.pattern_dir.absolute()}...")
-    #     if not self.pattern_dir.exists():
-    #         msg = f"Pattern directory not found: {self.pattern_dir}"
-    #         logging.error(msg)
-    #         self.errors.append(msg)
-    #         return
-    #     logging.debug(f"Scanning directory: {self.pattern_dir}")
-    #     for file in self.pattern_dir.glob("**/*"):
-    #         logging.debug(f"Reading file: {file}")
-    #         try:
-    #             with open(file, encoding="utf-8") as f:
-    #                 for line_num, line in enumerate(f, start=1):
-    #                     original_line = line.rstrip("\n")
-    #                     line = line.strip()
-    #                     if not line or line.startswith("#"):
-    #                         continue
-    #                     parts = line.split(None, 1)
-    #                     if len(parts) != 2:
-    #                         msg = f"Malformed line {line_num} in {file.name}: {original_line}"
-    #                         logging.warning(msg)
-    #                         self.warnings.append(msg)
-    #                         continue
-    #                     name, body = parts
-    #                     if name in self.patterns_raw:
-    #                         msg = f"Duplicate pattern '{name}' found in {file.name}"
-    #                         logging.warning(msg)
-    #                         self.warnings.append(msg)
-    #                     self.patterns_raw[name] = body
-    #                     logging.debug(f"Loaded pattern {name} = {body}")
-    #         except Exception as e:
-    #             msg = f"Error reading file {file}: {e}"
-    #             logging.error(msg)
-    #             self.errors.append(msg)
 
     def __analyze_dependencies(self) -> None:
         ref_re = pcre2.compile(r"%\{([A-Za-z0-9_]+)")
