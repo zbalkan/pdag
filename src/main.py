@@ -3,6 +3,7 @@
 import logging
 import sys
 from grok import GrokTypeBuilder
+from rule_loader import load_grok_patterns
 
 
 def setup_logging(verbose: bool = True) -> None:
@@ -16,14 +17,15 @@ def setup_logging(verbose: bool = True) -> None:
 
 
 def main() -> None:
-    setup_logging(verbose=True)
+    setup_logging(verbose=False)
     logging.debug("Starting GrokTypeBuilder...")
 
-    builder = GrokTypeBuilder("./patterns/")
-    registry = builder.build_registry()
+    patterns = load_grok_patterns("./patterns/")
+    builder = GrokTypeBuilder(patterns)
+    type_registry = builder.build_registry()
 
-    if registry is not None:
-        for _ in sorted(registry.items()):
+    if type_registry is not None:
+        for _ in sorted(type_registry.items()):
             print('.', end='')
         print()
     logging.info("Done.")
