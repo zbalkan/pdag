@@ -20,10 +20,10 @@ def main() -> None:
     logging.debug("Starting GrokTypeBuilder...")
 
     builder = GrokTypeBuilder("./patterns/")
-    registry, complex_patterns = builder.build_registry()
+    registry = builder.build_registry()
 
     if registry is not None:
-        for _, obj in sorted(registry.items()):
+        for _ in sorted(registry.items()):
             print('.', end='')
         print()
     logging.info("Done.")

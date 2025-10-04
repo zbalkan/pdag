@@ -14,16 +14,16 @@ class GrokTypeBuilder:
         self.errors = []
         self.warnings = []
 
-    def build_registry(self) -> tuple[dict[str, dict] | None, set[str] | None]:
+    def build_registry(self) -> dict[str, dict] | None:
         self.__load_patterns()
         if self.errors:
             logging.error("Aborting build due to previous errors.")
-            return None, None
+            return None
 
         self.__analyze_dependencies()
         self.__classify_patterns()
         self.__compile_base_types()
-        return self.type_registry, self.complex_types
+        return self.type_registry
 
     def __load_patterns(self) -> None:
         logging.debug(f"Checking {self.pattern_dir.absolute()}...")
@@ -99,7 +99,7 @@ class GrokTypeBuilder:
         Classify patterns into base, alias→base, or complex types.
         Alias→complex patterns are marked as complex to be handled in PDAG builder.
         """
-        self.base_types, self.complex_types = set(), set()
+        self.base_types = set()
 
         for name, body in self.patterns_raw.items():
             try:
@@ -128,16 +128,14 @@ class GrokTypeBuilder:
                     self.base_types.add(name)
                     logging.debug(f"{name} classified as ALIAS→BASE (of {target})")
                 else:
-                    self.complex_types.add(name)
-                    logging.debug(f"{name} classified as ALIAS→COMPLEX (of {target})")
+                    logging.debug(f"{name} classified as ALIAS→COMPLEX (of {target}). Skipping...")
                 continue
 
             # Case 3: Anything else ⇒ complex pattern
-            self.complex_types.add(name)
-            logging.debug(f"{name} classified as COMPLEX (multiple or structured dependencies)")
+            logging.debug(f"{name} classified as COMPLEX (multiple or structured dependencies). Skipping...")
 
         # Summary logging
-        logging.info(f"Base types: {len(self.base_types)}, Complex patterns: {len(self.complex_types)}")
+        logging.info(f"Base types: {len(self.base_types)}")
 
     def __is_pure_alias(self, name: str) -> str | None:
         body = self.patterns_raw[name].strip()
