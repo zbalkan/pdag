@@ -1,34 +1,27 @@
-#!/usr/bin/env python3
+"""
+Main demonstration for GrokLogNorm + MockLogStream.
+"""
 
 import logging
-import sys
-from grok import GrokTypeBuilder
-from rule_loader import load_grok_patterns
+from grok_lognorm import GrokLogNorm
+from mock_stream import MockLogStream
 
 
-def setup_logging(verbose: bool = True) -> None:
-    """Configure console logging similar to [DEBUG]/[WARNING]/[ERROR] output."""
-    level = logging.DEBUG if verbose else logging.INFO
-    logging.basicConfig(
-        level=level,
-        format='[%(levelname)s] %(message)s',
-        handlers=[logging.StreamHandler(sys.stdout)]
-    )
+def main():
+    logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 
+    engine = GrokLogNorm("patterns/")
+    if not engine.is_ready():
+        logging.error("Failed to initialize normalization engine.")
+        return
 
-def main() -> None:
-    setup_logging(verbose=False)
-    logging.debug("Starting GrokTypeBuilder...")
-
-    patterns = load_grok_patterns("./patterns/")
-    builder = GrokTypeBuilder(patterns)
-    type_registry = builder.build_registry()
-
-    if type_registry is not None:
-        for _ in sorted(type_registry.items()):
-            print('.', end='')
-        print()
-    logging.info("Done.")
+    stream = MockLogStream("samples/")
+    for line in stream:
+        result = engine.normalize(line)
+        if result:
+            print(f"[OK] {result}")
+        else:
+            print(f"[ERR] Unmatched: {line}")
 
 
 if __name__ == "__main__":
