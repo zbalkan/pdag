@@ -7,29 +7,37 @@ import logging
 import pcre2
 import networkx as nx
 from pathlib import Path
-
+from typing import Dict, Set, Tuple
 
 class RuleLoader:
     """
     Loads Grok pattern files and splits them into:
-      1. Base patterns  → atomic regexes or aliases to bases
-      2. Complex patterns → composed of multiple subtypes or fields
+      1. Base patterns  → atomic regexes or aliases that do not resolve to a complex pattern.
+      2. Complex patterns → patterns containing field captures OR aliases to complex patterns.
 
     Responsibilities:
-      - Load all pattern files from a directory
-      - Analyze dependency graph using networkx
-      - Classify each pattern
-      - Return base_patterns and complex_patterns as dictionaries
+      - Load all pattern files from a directory.
+      - Analyze dependency graph for cycles (optional but good practice).
+      - Classify each pattern with correct alias resolution.
+      - Return base_patterns and complex_patterns as dictionaries.
     """
 
     def __init__(self, pattern_dir: str, verbose: bool = True):
         self.pattern_dir = Path(pattern_dir)
         self.verbose = verbose
-        self.patterns_raw: dict[str, str] = {}
+        self.patterns_raw: Dict[str, str] = {}
         self.dependency_graph = nx.DiGraph()
         self.errors, self.warnings = [], []
 
-    def load(self) -> tuple[dict[str, str], dict[str, str]]:
+        # --- NEW: Attributes for the corrected classification logic ---
+        self._complexity_cache: Dict[str, bool] = {}
+        # Regex to find field captures like %{TYPE:field}
+        self.field_capture_re = pcre2.compile(r"%\{[A-Za-z0-9_]+:.+\}")
+        # Regex to find all dependencies, e.g., %{TYPE} or %{TYPE:field}
+        self.dependency_re = pcre2.compile(r"%\{([A-Za-z0-9_]+)(?::[^}]+)?\}")
+        # ---
+
+    def load(self) -> Tuple[Dict[str, str], Dict[str, str]]:
         """Entry point: load and classify patterns."""
         self.__load_files()
         if self.errors:
@@ -37,11 +45,16 @@ class RuleLoader:
             return {}, {}
 
         self.__build_dependency_graph()
+        # Abort if cycles are found, as they can break parsers.
+        if self.errors:
+            logging.error("Aborting due to cyclic dependencies.")
+            return {}, {}
+            
         base, complex_ = self.__classify_patterns()
         return base, complex_
 
     # ----------------------------------------------------------------------
-    # Internal helpers
+    # File Loading and Graph Building (Unchanged)
     # ----------------------------------------------------------------------
 
     def __load_files(self) -> None:
@@ -70,66 +83,106 @@ class RuleLoader:
                         if name in self.patterns_raw:
                             self.warnings.append(f"Duplicate pattern {name} in {file.name}")
                         self.patterns_raw[name] = body
-                        logging.debug(f"Loaded pattern {name} = {body}")
             except Exception as e:
                 msg = f"Error reading {file}: {e}"
                 self.errors.append(msg)
                 logging.error(msg)
 
     def __build_dependency_graph(self) -> None:
-        """Detect pattern dependencies (e.g., %{USER} in %{GREEDYDATA:msg})."""
-        ref_re = pcre2.compile(r"%\{([A-Za-z0-9_]+)")
+        """Detect pattern dependencies and check for cycles."""
         for name, body in self.patterns_raw.items():
-            self.dependency_graph.add_node(name)
-            deps = ref_re.findall(body)
-            for dep in deps:
-                self.dependency_graph.add_edge(name, dep)
-            if deps:
-                logging.debug(f"{name} depends on {deps}")
+            # Ensure the source pattern itself is a node
+            if name not in self.dependency_graph:
+                self.dependency_graph.add_node(name)
 
-        # Detect cycles
-        for cycle in nx.simple_cycles(self.dependency_graph):
-            msg = f"Cyclic dependency detected: {' -> '.join(cycle)}"
-            logging.error(msg)
-            self.errors.append(msg)
+            # Find all dependencies. The findall method returns a list of strings
+            # when the input (body) is a string.
+            dependencies = self.dependency_re.findall(body)
 
-    def __classify_patterns(self) -> tuple[dict[str, str], dict[str, str]]:
+            for dep_name in dependencies:
+                # Ensure the target dependency exists as a node before adding an edge
+                if dep_name not in self.dependency_graph:
+                    self.dependency_graph.add_node(dep_name)
+                
+                # Add a directed edge from the current pattern to its dependency
+                self.dependency_graph.add_edge(name, dep_name)
+
+        # --- Cycle Detection Logic (remains the same) ---
+        try:
+            # Find all simple cycles in the directed graph
+            cycles = list(nx.simple_cycles(self.dependency_graph))
+            if cycles:
+                for cycle in cycles:
+                    # Make the cycle path clear, e.g., A -> B -> A
+                    msg = f"Cyclic dependency detected: {' -> '.join(cycle + [cycle[0]])}"
+                    logging.error(msg)
+                    self.errors.append(msg)
+        except Exception as e:
+            # Catch potential errors during cycle detection, though less common with this setup
+            msg = f"An error occurred during cycle detection: {e}"
+            logging.warning(msg)
+            self.warnings.append(msg)
+
+    # ----------------------------------------------------------------------
+    # CORRECTED Classification Logic
+    # ----------------------------------------------------------------------
+
+    def __is_complex(self, name: str, seen: Set[str] | None = None) -> bool:
         """
-        Classify raw Grok patterns into:
-        - base_patterns: atomic or alias patterns with no field assignments
-        - complex_patterns: patterns that define fields (rules)
-
-        A pattern is considered complex if it contains at least one
-        %{TYPE:FIELD} or %{TYPE:[nested][field]} reference.
+        Recursively determines if a pattern is complex. A pattern is complex if it
+        either contains a field capture itself or references another pattern that is complex.
         """
+        if name in self._complexity_cache:
+            return self._complexity_cache[name]
 
-        base_patterns: dict[str, str] = {}
-        complex_patterns: dict[str, str] = {}
+        if seen is None:
+            seen = set()
+        if name in seen:
+            return False  # Cycle detected; a chain of aliases isn't complex by itself.
 
-        # Regex to detect Grok references with fields (composite)
-        field_re = pcre2.compile(r"%\{[A-Za-z0-9_]+:[^}]+\}")
+        body = self.patterns_raw.get(name)
+        if body is None:
+            self.warnings.append(f"Pattern '{name}' is referenced but not defined.")
+            return False
+
+        seen.add(name)
+
+        # 1. Direct complexity: Does the pattern's own body contain a field capture?
+        if self.field_capture_re.search(body):
+            self._complexity_cache[name] = True
+            seen.remove(name)
+            return True
+
+        # 2. Indirect complexity: Does it depend on any pattern that is complex?
+        dependencies = self.dependency_re.findall(body)
+        for dep_name in dependencies:
+            if self.__is_complex(dep_name, seen):
+                self._complexity_cache[name] = True
+                seen.remove(name)
+                return True
+
+        # 3. If no direct or indirect complexity, it's a base pattern.
+        self._complexity_cache[name] = False
+        seen.remove(name)
+        return False
+
+    def __classify_patterns(self) -> Tuple[Dict[str, str], Dict[str, str]]:
+        """
+        Classifies all patterns into base and complex, correctly handling alias resolution.
+        """
+        base_patterns: Dict[str, str] = {}
+        complex_patterns: Dict[str, str] = {}
+        self._complexity_cache.clear() # Ensure a fresh run
 
         for name, body in self.patterns_raw.items():
-            body_stripped = body.strip()
-
-            # Case 1: Has at least one field reference → complex
-            if field_re.search(body):
+            if self.__is_complex(name):
                 complex_patterns[name] = body
-                continue
-
-            # Case 2: Alias pattern (pure reference)
-            alias_match = pcre2.fullmatch(r"%\{([A-Za-z0-9_]+)\}", body_stripped)
-            if alias_match:
+            else:
                 base_patterns[name] = body
-                continue
-
-            # Case 3: No fields or aliases → base
-            base_patterns[name] = body
-
+        
         logging.info(
-            f"Classified {len(base_patterns)} base patterns "
-            f"and {len(complex_patterns)} complex patterns."
+            f"Classification complete: {len(base_patterns)} base patterns, "
+            f"{len(complex_patterns)} complex patterns."
         )
-
         return base_patterns, complex_patterns
 
