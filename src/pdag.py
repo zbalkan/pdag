@@ -65,7 +65,7 @@ class PDAG:
         # 5️⃣ Finalize graph: mark immutable, ready for normalization
         self.graph.graph["finalized"] = True
 
-    def _parse_rule_to_sequence(self, body: str) -> list[dict]:
+    def _parse_rule_to_sequence(self, body: str) -> list[dict[str, str]]:
         """
         Convert a Grok-like rule body into a list of token definitions.
 
@@ -78,7 +78,7 @@ class PDAG:
         sequence = [{"type": t, "field": f if f else None} for t, f in tokens]
         return sequence
 
-    def __add_rule(self, rule_name: str, sequence: list[dict],
+    def __add_rule(self, rule_name: str, sequence: list[dict[str, str]],
                    registry: dict[str, ParserFunc],
                    cache: dict[str, str]) -> None:
         """
@@ -90,6 +90,11 @@ class PDAG:
             tname = token.get("type")
             fname = token.get("field")
 
+            if tname is None:
+                raise ValueError(f"Failed to get value name from object: {token}")
+            if fname is None:
+                raise ValueError(f"Failed to get field name from object: {token}")
+            
             parser_func = registry.get(tname)
             if not parser_func:
                 raise ValueError(f"Unknown base type '{tname}' in rule {rule_name}")
