@@ -24,9 +24,8 @@ class GrokLogNorm:
       - Provides `normalize(text)` as the only external API
     """
 
-    def __init__(self, pattern_dir: str, verbose: bool = True):
+    def __init__(self, pattern_dir: str):
         self.pattern_dir = pattern_dir
-        self.verbose = verbose
         self._initialized = False
         self._pdag: PDAG | None = None
 
@@ -36,7 +35,7 @@ class GrokLogNorm:
         """Private initialization pipeline."""
         logging.info("Initializing GrokLogNorm normalization engine...")
 
-        loader = RuleLoader(self.pattern_dir, self.verbose)
+        loader = RuleLoader(self.pattern_dir)
         base_patterns, complex_patterns = loader.load()
         if not base_patterns:
             logging.error("No base patterns found; aborting initialization.")
@@ -48,7 +47,7 @@ class GrokLogNorm:
             logging.error("Type registry could not be built; aborting initialization.")
             return
 
-        self._pdag = PDAG(type_registry, complex_patterns)
+        self._pdag = PDAG(type_registry, complex_patterns, {})
         self._initialized = True
         logging.info("GrokLogNorm successfully initialized.")
 

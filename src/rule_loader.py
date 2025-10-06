@@ -4,10 +4,9 @@ and classifies patterns into base and complex categories.
 """
 
 import logging
-import pcre2
+import regex
 import networkx as nx
 from pathlib import Path
-from typing import Dict, Set, Tuple
 
 class RuleLoader:
     """
@@ -22,22 +21,21 @@ class RuleLoader:
       - Return base_patterns and complex_patterns as dictionaries.
     """
 
-    def __init__(self, pattern_dir: str, verbose: bool = True):
+    def __init__(self, pattern_dir: str):
         self.pattern_dir = Path(pattern_dir)
-        self.verbose = verbose
-        self.patterns_raw: Dict[str, str] = {}
+        self.patterns_raw: dict[str, str] = {}
         self.dependency_graph = nx.DiGraph()
         self.errors, self.warnings = [], []
 
         # --- NEW: Attributes for the corrected classification logic ---
-        self._complexity_cache: Dict[str, bool] = {}
+        self._complexity_cache: dict[str, bool] = {}
         # Regex to find field captures like %{TYPE:field}
-        self.field_capture_re = pcre2.compile(r"%\{[A-Za-z0-9_]+:.+\}")
+        self.field_capture_re = regex.compile(r"%\{[A-Za-z0-9_]+:.+\}")
         # Regex to find all dependencies, e.g., %{TYPE} or %{TYPE:field}
-        self.dependency_re = pcre2.compile(r"%\{([A-Za-z0-9_]+)(?::[^}]+)?\}")
+        self.dependency_re = regex.compile(r"%\{([A-Za-z0-9_]+)(?::[^}]+)?\}")
         # ---
 
-    def load(self) -> Tuple[Dict[str, str], Dict[str, str]]:
+    def load(self) -> tuple[dict[str, str], dict[str, str]]:
         """Entry point: load and classify patterns."""
         self.__load_files()
         if self.errors:
@@ -127,7 +125,7 @@ class RuleLoader:
     # CORRECTED Classification Logic
     # ----------------------------------------------------------------------
 
-    def __is_complex(self, name: str, seen: Set[str] | None = None) -> bool:
+    def __is_complex(self, name: str, seen: set[str] | None = None) -> bool:
         """
         Recursively determines if a pattern is complex. A pattern is complex if it
         either contains a field capture itself or references another pattern that is complex.
@@ -166,12 +164,12 @@ class RuleLoader:
         seen.remove(name)
         return False
 
-    def __classify_patterns(self) -> Tuple[Dict[str, str], Dict[str, str]]:
+    def __classify_patterns(self) -> tuple[dict[str, str], dict[str, str]]:
         """
         Classifies all patterns into base and complex, correctly handling alias resolution.
         """
-        base_patterns: Dict[str, str] = {}
-        complex_patterns: Dict[str, str] = {}
+        base_patterns: dict[str, str] = {}
+        complex_patterns: dict[str, str] = {}
         self._complexity_cache.clear() # Ensure a fresh run
 
         for name, body in self.patterns_raw.items():

@@ -1,6 +1,5 @@
 import logging
-import re
-import pcre2
+import regex
 import networkx as nx
 
 class GrokTypeBuilder:
@@ -14,19 +13,18 @@ class GrokTypeBuilder:
       - Patterns are fully flattened via recursive substitution.
     """
 
-    def __init__(self, base_patterns: dict[str, str], verbose: bool = True):
+    def __init__(self, base_patterns: dict[str, str]):
         self.patterns_raw = base_patterns
-        self.verbose = verbose
 
         self.dependency_graph = nx.DiGraph()
-        self.type_registry: dict[str, pcre2.Pattern] = {}
+        self.type_registry: dict[str, regex.Pattern] = {}
         self.errors: list[str] = []
         self.warnings: list[str] = []
 
-    def build_registry(self) -> dict[str, pcre2.Pattern] | None:
+    def build_registry(self) -> dict[str, regex.Pattern] | None:
         """
         Entry point: resolve all base and alias patterns into compiled regexes.
-        Returns a dict[name, pcre2.Pattern].
+        Returns a dict[name, regex.Pattern].
         """
         self.__analyze_dependencies()
         self.__compile_base_types()
@@ -38,7 +36,7 @@ class GrokTypeBuilder:
 
     def __analyze_dependencies(self) -> None:
         """Build dependency graph for base/alias types."""
-        ref_re = pcre2.compile(r"%\{([A-Za-z0-9_]+)\}")
+        ref_re = regex.compile(r"%\{([A-Za-z0-9_]+)\}")
         for name, body in self.patterns_raw.items():
             self.dependency_graph.add_node(name)
             deps = ref_re.findall(body)
@@ -75,7 +73,7 @@ class GrokTypeBuilder:
 
             normalized = self.__normalize_pseudo_named_groups(resolved)
             try:
-                pattern = pcre2.compile(normalized)
+                pattern = regex.compile(normalized)
                 self.type_registry[name] = pattern
                 logging.debug(f"Compiled pattern: {name}")
             except Exception as e:
@@ -103,7 +101,7 @@ class GrokTypeBuilder:
             return None
 
         # Match %{NAME} and %{NAME:field} references
-        refs = pcre2.findall(r"%\{([A-Za-z0-9_]+)(?::[^\}]*)?\}", body)
+        refs = regex.findall(r"%\{([A-Za-z0-9_]+)(?::[^\}]*)?\}", body)
         if not refs:
             return body  # already atomic regex
 
@@ -116,9 +114,8 @@ class GrokTypeBuilder:
                 continue
 
             # Safe substitution: use compiled pattern and lambda
-            # using re.escape for literal substitution safety
-            escape = re.escape(ref)
-            pattern_ref = pcre2.compile(rf"%\{{{escape}(?::[^\}}]*)?\}}")
+            escape = regex.escape(ref)
+            pattern_ref = regex.compile(rf"%\{{{escape}(?::[^\}}]*)?\}}")
             body = pattern_ref.sub(lambda m: f"(?:{sub})", body)
 
         return body
@@ -126,7 +123,7 @@ class GrokTypeBuilder:
 
     def __normalize_pseudo_named_groups(self, pattern: str) -> str:
         """Convert (?<[rails][controller]>) → (?P<rails_controller>)"""
-        group_re = pcre2.compile(r"\(\?<(\[[^\]]+\](?:\[[^\]]+\])*)>(.*?)\)")
+        group_re = regex.compile(r"\(\?<(\[[^\]]+\](?:\[[^\]]+\])*)>(.*?)\)")
         def repl(m):
             raw, inner = m.groups()
             norm = raw.strip('[]').replace('][', '_').replace('[', '').replace(']', '')

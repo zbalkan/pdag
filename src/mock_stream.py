@@ -38,7 +38,8 @@ class MockLogStream:
         """Enumerate readable log files in the given directory."""
         self._files = [
             f for f in sorted(self.log_dir.glob("**/*"))
-            if f.is_file() and not f.name.startswith(".")
+            if f.is_file() and not f.name.startswith(".") and
+            f.name.endswith(".log")
         ]
         logging.info(f"Loaded {len(self._files)} log file(s) from {self.log_dir}")
 

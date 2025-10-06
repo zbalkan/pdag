@@ -1,17 +1,31 @@
-import networkx as nx
-import pcre2
-from typing import Callable, Optional
+from dataclasses import dataclass, field
+from typing import Callable
+import regex
 
-ParserFunc = Callable[[str, int], Optional[tuple[str, int]]]
+ParserFunc = Callable[[str, int], tuple[str, int]] | None
 
 
-def regex_parser(pattern: pcre2.Pattern) -> ParserFunc:
-    """
-    Factory returning a parser function wrapping a compiled pcre2 regex.
-    Equivalent to liblognorm’s static parser table entries.
-    """
+@dataclass
+class PDAGEdge:
+    target: str
+    parser: ParserFunc
+    field: str
+    priority: float
+
+
+@dataclass
+class PDAGNode:
+    name: str
+    edges: list[PDAGEdge] = field(default_factory=list)
+    terminal: bool = False
+
+    def add_edge(self, edge: PDAGEdge):
+        self.edges.append(edge)
+        self.edges.sort(key=lambda e: -e.priority)
+
+
+def regex_parser(pattern: regex.Pattern) -> ParserFunc:
     def _parser(text: str, pos: int):
-        # Skip leading whitespace for token separation (liblognorm does similar normalization)
         while pos < len(text) and text[pos].isspace():
             pos += 1
         m = pattern.match(text[pos:])
@@ -22,132 +36,86 @@ def regex_parser(pattern: pcre2.Pattern) -> ParserFunc:
 
 
 class PDAG:
-    """
-    Parse DAG equivalent to liblognorm’s ln_pdag structure.
-    Each node represents a parsing state; each edge represents a transition
-    driven by a parser function derived from the type registry.
-
-    Deviations from liblognorm:
-    - Uses dynamic Python function bindings instead of C static dispatch.
-    - Uses networkx for DAG representation instead of in-memory structs.
-    - Uses PCRE2 compiled patterns instead of custom matcher objects.
-    """
-
-    def __init__(self, type_registry: dict[str, pcre2.Pattern],
-                 complex_patterns: dict[str, str]):
-        """
-        Construct a PDAG directly from Grok type registry and complex Grok patterns.
-
-        Args:
-            type_registry: Dict[str, pcre2.Pattern] of compiled base types.
-            complex_patterns: Dict[str, str] of Grok-style complex rules.
-        """
-        self.graph = nx.DiGraph()
+    def __init__(self, type_registry: dict[str, regex.Pattern],
+                 complex_patterns: dict[str, str],
+                 priority_table: dict[str, float]):
+        self.nodes: dict[str, PDAGNode] = {}
+        self.type_registry = type_registry
+        self.complex_patterns = complex_patterns
+        self.priority_table = priority_table
         self.start = "__START__"
-        self.graph.add_node(self.start, is_terminal=False)
+        self.nodes[self.start] = PDAGNode(self.start)
 
-        # 1️⃣ Build ephemeral parser registry (runtime equivalent of liblognorm’s static parser table)
-        _registry = {name: regex_parser(p) for name, p in type_registry.items()}
+        for rule_name in complex_patterns:
+            sequence = self._flatten(rule_name)
+            self._add_rule(rule_name, sequence)
 
-        # 2️⃣ Temporary cache for node reuse (short-lived, local only)
-        build_cache: dict[str, str] = {}
+    def _flatten(self, rule_name: str, seen=None) -> list[dict[str, str]]:
+        if seen is None:
+            seen = set()
+        if rule_name in seen:
+            raise ValueError(f"Cyclic reference in rule: {rule_name}")
+        seen.add(rule_name)
 
-        # 3️⃣ Build PDAG edges from complex Grok patterns
-        for rule_name, rule_body in complex_patterns.items():
-            sequence = self._parse_rule_to_sequence(rule_body)
-            self.__add_rule(rule_name, sequence, _registry, build_cache)
+        body = self.complex_patterns.get(rule_name)
+        if not body:
+            raise ValueError(f"Missing complex pattern: {rule_name}")
+        try:
+            tokens = regex.findall(r"%\{([A-Za-z0-9_]+)(?::([^\}]+))?\}", body)
+        except Exception:
+            tokens = []
 
-        # 4️⃣ Discard caches after build
-        build_cache.clear()
-        del build_cache
-        del _registry
-
-        # 5️⃣ Finalize graph: mark immutable, ready for normalization
-        self.graph.graph["finalized"] = True
-
-    def _parse_rule_to_sequence(self, body: str) -> list[dict[str, str]]:
-        """
-        Convert a Grok-like rule body into a list of token definitions.
-
-        Example:
-            '%{WORD:user} from %{IPV4:src_ip}'
-        Returns:
-            [{'type': 'WORD', 'field': 'user'}, {'type': 'IPV4', 'field': 'src_ip'}]
-        """
-        tokens = pcre2.findall(r"%\{([A-Za-z0-9_]+)(?::([A-Za-z0-9_\[\]]+))?\}", body)
-        sequence = [{"type": t, "field": f if f else None} for t, f in tokens]
+        sequence = []
+        for t, field in tokens:
+            if t in self.type_registry:
+                sequence.append({"type": t, "field": field})
+            elif t in self.complex_patterns:
+                sequence.extend(self._flatten(t, seen.copy()))
+            else:
+                raise ValueError(f"Unknown token {t} in {rule_name}")
         return sequence
 
-    def __add_rule(self, rule_name: str, sequence: list[dict[str, str]],
-                   registry: dict[str, ParserFunc],
-                   cache: dict[str, str]) -> None:
-        """
-        Build one PDAG path from a rule sequence.
-        Uses temporary cache for node reuse during build.
-        """
-        node = self.start
+    def _add_rule(self, rule_name: str, sequence: list[dict[str, str]]):
+        current = self.nodes[self.start]
         for token in sequence:
-            tname = token.get("type")
-            fname = token.get("field")
+            tname = token["type"]
+            fname = token["field"]
 
-            if tname is None:
-                raise ValueError(f"Failed to get value name from object: {token}")
-            if fname is None:
-                raise ValueError(f"Failed to get field name from object: {token}")
-            
-            parser_func = registry.get(tname)
-            if not parser_func:
-                raise ValueError(f"Unknown base type '{tname}' in rule {rule_name}")
+            parser = regex_parser(self.type_registry[tname])
+            priority = self.priority_table.get(tname, 0.0)
+            edge_target = f"{current.name}->{fname}"
 
-            next_node = cache.get((node, fname or tname))
-            if not next_node:
-                next_node = f"{node}->{fname or tname}"
-                cache[(node, fname or tname)] = next_node
-                self.graph.add_node(next_node, is_terminal=False)
-                self.graph.add_edge(node, next_node,
-                                    parser_func=parser_func,
-                                    field_name=fname)
-            node = next_node
+            if edge_target not in self.nodes:
+                self.nodes[edge_target] = PDAGNode(edge_target)
 
-        self.graph.nodes[node]["is_terminal"] = True
+            edge = PDAGEdge(target=edge_target, parser=parser, field=fname, priority=priority)
+            current.add_edge(edge)
+            current = self.nodes[edge_target]
+        current.terminal = True
 
-    def normalize_rec(self, node: str, text: str,
-                      pos: int = 0, result: Optional[dict] = None) -> Optional[dict]:
-        """
-        Recursive traversal of the PDAG.
-        Returns structured log fields upon complete match.
-        """
-        if result is None:
-            result = {}
-
-        edges = list(self.graph.out_edges(node, data=True))
-        if not edges:
-            if self.graph.nodes[node].get("is_terminal") and pos == len(text):
+    def _normalize_rec(self, node: PDAGNode, text: str, pos: int, result: dict[str, str]) -> dict[str, str] | None:
+        if not node.edges:
+            if node.terminal and pos == len(text):
                 return result
             return None
 
-        for _, next_node, data in edges:
-            parser_func = data["parser_func"]
-            field = data.get("field_name")
+        for edge in node.edges:
+            if edge.parser is None:
+                raise Exception(f"Edge '{edge}' does not have a parser.")
 
-            parsed = parser_func(text, pos)
+            parsed = edge.parser(text, pos)
             if not parsed:
                 continue
-
             token, new_pos = parsed
             new_result = result.copy()
-            if field:
-                new_result[field] = token
-
-            res = self.normalize_rec(next_node, text, new_pos, new_result)
+            if edge.field:
+                new_result[edge.field] = token
+            res = self._normalize_rec(self.nodes[edge.target], text, new_pos, new_result)
             if res:
-                return res  # Success path found
+                return res
+        return None
 
-        return None  # No valid path matched
+    def normalize(self, text: str) -> dict[str, str] | None:
+        res = self._normalize_rec(self.nodes[self.start], text, 0, {})
 
-    def normalize(self, text: str) -> Optional[dict]:
-        """
-        Entry point for log normalization.
-        Equivalent to ln_normalize() in liblognorm.
-        """
-        return self.normalize_rec(self.start, text)
+        return res
