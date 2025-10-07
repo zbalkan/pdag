@@ -1,131 +1,63 @@
-import logging
 import regex
-import networkx as nx
+from priority import RegexSpecificity
+from grok_type import GrokType
+
 
 class GrokTypeBuilder:
-    """
-    Builds the type registry (base pattern → compiled regex).
-    The classification of base vs complex is done upstream (RuleLoader),
-    so this class assumes all given patterns are base or alias patterns.
+    """Constructs GrokType objects and computes regex-specific priorities."""
 
-    Deviations from liblognorm:
-      - Type resolution happens dynamically at build time (not static).
-      - Patterns are fully flattened via recursive substitution.
-    """
+    def __init__(self):
+        self.registry: dict[str, GrokType] = {}
+        self.spec_calc = RegexSpecificity()
+        self._priority_cache: dict[str, int] = {}
 
-    def __init__(self, base_patterns: dict[str, str]):
-        self.patterns_raw = base_patterns
+    # ----------------------------------------------------------------------
+    # Public API
+    # ----------------------------------------------------------------------
+    def add_type(self, name: str, pattern: str):
+        """Register a Grok base type with compiled regex and computed priority."""
+        pattern = self.__sanitize_brackets(pattern)
+        priority = self._get_priority(pattern)
+        parser_func = self._compile_regex(pattern)
+        self.registry[name] = GrokType(
+            name=name,
+            pattern=pattern,
+            parser_func=parser_func,
+            priority=priority,
+        )
 
-        self.dependency_graph = nx.DiGraph()
-        self.type_registry: dict[str, regex.Pattern] = {}
-        self.errors: list[str] = []
-        self.warnings: list[str] = []
+    def build_registry(self) -> dict[str, GrokType]:
+        """Return finalized type registry for PDAG construction."""
+        return self.registry
 
-    def build_registry(self) -> dict[str, regex.Pattern] | None:
-        """
-        Entry point: resolve all base and alias patterns into compiled regexes.
-        Returns a dict[name, regex.Pattern].
-        """
-        self.__analyze_dependencies()
-        self.__compile_base_types()
+    # ----------------------------------------------------------------------
+    # Internal helpers
+    # ----------------------------------------------------------------------
+    def _get_priority(self, pattern: str) -> int:
+        if pattern not in self._priority_cache:
+            self._priority_cache[pattern] = self.spec_calc.calculate_specificity(pattern)
+        return self._priority_cache[pattern]
 
-        if self.errors:
-            logging.error("Aborting registry build due to previous errors.")
-            return None
-        return self.type_registry
+    def _compile_regex(self, pattern: str):
+        cre = regex.compile(pattern)
 
-    def __analyze_dependencies(self) -> None:
-        """Build dependency graph for base/alias types."""
-        ref_re = regex.compile(r"%\{([A-Za-z0-9_]+)\}")
-        for name, body in self.patterns_raw.items():
-            self.dependency_graph.add_node(name)
-            deps = ref_re.findall(body)
-            for dep in deps:
-                self.dependency_graph.add_edge(name, dep)
-            logging.debug(f"{name} dependencies: {deps or 'none'}")
+        def parser_func(text: str, pos: int = 0):
+            m = cre.match(text, pos)
+            if not m:
+                return None
+            return (m.group(0), m.end())
 
-        # Detect undefined references
-        defined = set(self.patterns_raw)
-        for name, deps in self.dependency_graph.adj.items():
-            for dep in deps:
-                if dep not in defined:
-                    msg = f"Undefined dependency: {name} → {dep}"
-                    logging.warning(msg)
-                    self.warnings.append(msg)
+        return parser_func
 
-        # Detect cycles
-        try:
-            for cycle in nx.simple_cycles(self.dependency_graph):
-                msg = f"Cyclic reference detected: {' -> '.join(cycle)}"
-                logging.error(msg)
-                self.errors.append(msg)
-        except Exception as e:
-            msg = f"Cycle detection failed: {e}"
-            logging.error(msg)
-            self.errors.append(msg)
+    def __sanitize_brackets(self, pattern: str) -> str:
+        """Normalize nested capture groups like (?< [foo][bar] >) → (?<foo_bar>)."""
+        import regex as re
 
-    def __compile_base_types(self) -> None:
-        """Resolve and compile all patterns recursively."""
-        for name in self.patterns_raw:
-            resolved = self.__resolve_pattern(name)
-            if not resolved:
-                continue
+        def replace_nested_brackets(m: re.Match) -> str:
+            inner = m.group(1)
+            underscored = "_".join(re.findall(r"\[(\w+)\]", inner))
+            return f"<{underscored}>"
 
-            normalized = self.__normalize_pseudo_named_groups(resolved)
-            try:
-                pattern = regex.compile(normalized)
-                self.type_registry[name] = pattern
-                logging.debug(f"Compiled pattern: {name}")
-            except Exception as e:
-                msg = f"Regex compile error in {name}: {e}"
-                logging.error(msg)
-                self.errors.append(msg)
-
-        logging.info(f"Built {len(self.type_registry)} base types.")
-
-    def __resolve_pattern(self, name: str, seen: set[str] | None = None) -> str | None:
-        """Recursively resolve %{NAME} references to their final regex bodies.
-        Expands aliases, prevents infinite recursion, and substitutes safely."""
-        if seen is None:
-            seen = set()
-
-        if name in seen:
-            return None
-        seen.add(name)
-
-        body = self.patterns_raw.get(name)
-        if not body:
-            msg = f"Pattern {name} not found during resolution"
-            logging.warning(msg)
-            self.warnings.append(msg)
-            return None
-
-        # Match %{NAME} and %{NAME:field} references
-        refs = regex.findall(r"%\{([A-Za-z0-9_]+)(?::[^\}]*)?\}", body)
-        if not refs:
-            return body  # already atomic regex
-
-        for ref in refs:
-            sub = self.__resolve_pattern(ref, seen)
-            if not sub:
-                msg = f"Unresolved reference {ref} in {name}"
-                logging.warning(msg)
-                self.warnings.append(msg)
-                continue
-
-            # Safe substitution: use compiled pattern and lambda
-            escape = regex.escape(ref)
-            pattern_ref = regex.compile(rf"%\{{{escape}(?::[^\}}]*)?\}}")
-            body = pattern_ref.sub(lambda m: f"(?:{sub})", body)
-
-        return body
-
-
-    def __normalize_pseudo_named_groups(self, pattern: str) -> str:
-        """Convert (?<[rails][controller]>) → (?P<rails_controller>)"""
-        group_re = regex.compile(r"\(\?<(\[[^\]]+\](?:\[[^\]]+\])*)>(.*?)\)")
-        def repl(m):
-            raw, inner = m.groups()
-            norm = raw.strip('[]').replace('][', '_').replace('[', '').replace(']', '')
-            return f"(?P<{norm}>{inner})"
-        return group_re.sub(repl, pattern)
+        if re.match(r"\(\?P?<([A-Za-z_\[][A-Za-z0-9_\[\]]*)>", pattern):
+            return re.sub(r"<((?:\[\w+\])+)>", replace_nested_brackets, pattern)
+        return pattern

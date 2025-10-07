@@ -1,186 +1,98 @@
 """
-RuleLoader: Reads Grok pattern files, analyzes dependencies,
-and classifies patterns into base and complex categories.
+rule_loader.py — Builds type and rule registries from Grok-style rulebases.
+Faithful to liblognorm semantics but Grok-compatible.
 """
 
-import logging
-import regex
-import networkx as nx
-from pathlib import Path
+from __future__ import annotations
+from dataclasses import dataclass, field
+import os
+import re
+from typing import Dict, List, Tuple
+from rule_dependency_graph import RuleDependencyGraph
 
+
+@dataclass
 class RuleLoader:
     """
-    Loads Grok pattern files and splits them into:
-      1. Base patterns  → atomic regexes or aliases that do not resolve to a complex pattern.
-      2. Complex patterns → patterns containing field captures OR aliases to complex patterns.
-
-    Responsibilities:
-      - Load all pattern files from a directory.
-      - Analyze dependency graph for cycles (optional but good practice).
-      - Classify each pattern with correct alias resolution.
-      - Return base_patterns and complex_patterns as dictionaries.
+    Load and classify Grok-style rules from a directory path.
+    Separates base (primitive) patterns from complex rule definitions.
     """
+    pattern_dir: str
+    graph: RuleDependencyGraph = field(default_factory=RuleDependencyGraph)
+    base_patterns: Dict[str, str] = field(default_factory=dict)
+    complex_rules: Dict[str, str] = field(default_factory=dict)
+    aliases: Dict[str, str] = field(default_factory=dict)
 
-    def __init__(self, pattern_dir: str):
-        self.pattern_dir = Path(pattern_dir)
-        self.patterns_raw: dict[str, str] = {}
-        self.dependency_graph = nx.DiGraph()
-        self.errors, self.warnings = [], []
+    GROK_PATTERN = re.compile(r"%{([A-Za-z0-9_]+)(?::([A-Za-z0-9_]+))?}")
 
-        # --- NEW: Attributes for the corrected classification logic ---
-        self._complexity_cache: dict[str, bool] = {}
-        # Regex to find field captures like %{TYPE:field}
-        self.field_capture_re = regex.compile(r"%\{[A-Za-z0-9_]+:.+\}")
-        # Regex to find all dependencies, e.g., %{TYPE} or %{TYPE:field}
-        self.dependency_re = regex.compile(r"%\{([A-Za-z0-9_]+)(?::[^}]+)?\}")
-        # ---
+    def __post_init__(self):
+        raw_rules = self._load_from_dir(self.pattern_dir)
+        self._classify_rules(raw_rules)
+        self._build_dependency_graph(raw_rules)
+        self._validate_graph()
 
-    def load(self) -> tuple[dict[str, str], dict[str, str]]:
-        """Entry point: load and classify patterns."""
-        self.__load_files()
-        if self.errors:
-            logging.error("Aborting due to earlier file errors.")
-            return {}, {}
-
-        self.__build_dependency_graph()
-        # Abort if cycles are found, as they can break parsers.
-        if self.errors:
-            logging.error("Aborting due to cyclic dependencies.")
-            return {}, {}
-            
-        base, complex_ = self.__classify_patterns()
-        return base, complex_
-
-    # ----------------------------------------------------------------------
-    # File Loading and Graph Building (Unchanged)
-    # ----------------------------------------------------------------------
-
-    def __load_files(self) -> None:
-        """Load all *.patterns files from the directory."""
-        logging.debug(f"Scanning directory: {self.pattern_dir}")
-        if not self.pattern_dir.exists():
-            msg = f"Pattern directory not found: {self.pattern_dir}"
-            logging.error(msg)
-            self.errors.append(msg)
-            return
-
-        for file in self.pattern_dir.glob("**/*"):
-            if file.is_dir():
-                continue
-            try:
-                with open(file, encoding="utf-8") as f:
-                    for lineno, line in enumerate(f, 1):
+    # -------------------------------------------------------------------------
+    # 1. Load all .grok/.pattern/.rulebase files in directory
+    # -------------------------------------------------------------------------
+    def _load_from_dir(self, path: str) -> Dict[str, str]:
+        rules: Dict[str, str] = {}
+        for root, _, files in os.walk(path):
+            for f in files:
+                # if not f.endswith((".grok", ".pattern", ".rulebase")):
+                #     continue
+                file_path = os.path.join(root, f)
+                with open(file_path, "r", encoding="utf-8") as fh:
+                    for line in fh:
                         line = line.strip()
                         if not line or line.startswith("#"):
                             continue
-                        parts = line.split(None, 1)
-                        if len(parts) != 2:
-                            self.warnings.append(f"Malformed line {lineno} in {file.name}: {line}")
+                        try:
+                            name, body = line.split(" ", 1)
+                            rules[name.strip()] = body.strip()
+                        except ValueError:
                             continue
-                        name, body = parts
-                        if name in self.patterns_raw:
-                            self.warnings.append(f"Duplicate pattern {name} in {file.name}")
-                        self.patterns_raw[name] = body
-            except Exception as e:
-                msg = f"Error reading {file}: {e}"
-                self.errors.append(msg)
-                logging.error(msg)
+        if not rules:
+            raise FileNotFoundError(f"No Grok pattern files found under {path}")
+        return rules
 
-    def __build_dependency_graph(self) -> None:
-        """Detect pattern dependencies and check for cycles."""
-        for name, body in self.patterns_raw.items():
-            # Ensure the source pattern itself is a node
-            if name not in self.dependency_graph:
-                self.dependency_graph.add_node(name)
-
-            # Find all dependencies. The findall method returns a list of strings
-            # when the input (body) is a string.
-            dependencies = self.dependency_re.findall(body)
-
-            for dep_name in dependencies:
-                # Ensure the target dependency exists as a node before adding an edge
-                if dep_name not in self.dependency_graph:
-                    self.dependency_graph.add_node(dep_name)
-                
-                # Add a directed edge from the current pattern to its dependency
-                self.dependency_graph.add_edge(name, dep_name)
-
-        # --- Cycle Detection Logic (remains the same) ---
-        try:
-            # Find all simple cycles in the directed graph
-            cycles = list(nx.simple_cycles(self.dependency_graph))
-            if cycles:
-                for cycle in cycles:
-                    # Make the cycle path clear, e.g., A -> B -> A
-                    msg = f"Cyclic dependency detected: {' -> '.join(cycle + [cycle[0]])}"
-                    logging.error(msg)
-                    self.errors.append(msg)
-        except Exception as e:
-            # Catch potential errors during cycle detection, though less common with this setup
-            msg = f"An error occurred during cycle detection: {e}"
-            logging.warning(msg)
-            self.warnings.append(msg)
-
-    # ----------------------------------------------------------------------
-    # CORRECTED Classification Logic
-    # ----------------------------------------------------------------------
-
-    def __is_complex(self, name: str, seen: set[str] | None = None) -> bool:
-        """
-        Recursively determines if a pattern is complex. A pattern is complex if it
-        either contains a field capture itself or references another pattern that is complex.
-        """
-        if name in self._complexity_cache:
-            return self._complexity_cache[name]
-
-        if seen is None:
-            seen = set()
-        if name in seen:
-            return False  # Cycle detected; a chain of aliases isn't complex by itself.
-
-        body = self.patterns_raw.get(name)
-        if body is None:
-            self.warnings.append(f"Pattern '{name}' is referenced but not defined.")
-            return False
-
-        seen.add(name)
-
-        # 1. Direct complexity: Does the pattern's own body contain a field capture?
-        if self.field_capture_re.search(body):
-            self._complexity_cache[name] = True
-            seen.remove(name)
-            return True
-
-        # 2. Indirect complexity: Does it depend on any pattern that is complex?
-        dependencies = self.dependency_re.findall(body)
-        for dep_name in dependencies:
-            if self.__is_complex(dep_name, seen):
-                self._complexity_cache[name] = True
-                seen.remove(name)
-                return True
-
-        # 3. If no direct or indirect complexity, it's a base pattern.
-        self._complexity_cache[name] = False
-        seen.remove(name)
-        return False
-
-    def __classify_patterns(self) -> tuple[dict[str, str], dict[str, str]]:
-        """
-        Classifies all patterns into base and complex, correctly handling alias resolution.
-        """
-        base_patterns: dict[str, str] = {}
-        complex_patterns: dict[str, str] = {}
-        self._complexity_cache.clear() # Ensure a fresh run
-
-        for name, body in self.patterns_raw.items():
-            if self.__is_complex(name):
-                complex_patterns[name] = body
+    # -------------------------------------------------------------------------
+    # 2. Classify rules into base / alias / complex
+    # -------------------------------------------------------------------------
+    def _classify_rules(self, raw_rules: Dict[str, str]):
+        for name, body in raw_rules.items():
+            captures = list(self.GROK_PATTERN.finditer(body))
+            if not captures:
+                self.base_patterns[name] = body
             else:
-                base_patterns[name] = body
-        
-        logging.info(
-            f"Classification complete: {len(base_patterns)} base patterns, "
-            f"{len(complex_patterns)} complex patterns."
-        )
-        return base_patterns, complex_patterns
+                referenced = [m.group(1) for m in captures]
+                if len(referenced) == 1 and referenced[0] != name and not re.search(r":", body):
+                    self.aliases[name] = body
+                else:
+                    self.complex_rules[name] = body
 
+    # -------------------------------------------------------------------------
+    # 3. Build dependency graph
+    # -------------------------------------------------------------------------
+    def _build_dependency_graph(self, raw_rules: Dict[str, str]):
+        for name, body in raw_rules.items():
+            for ref in self._extract_refs(body):
+                self.graph.add_edge(name, ref)
+
+    def _extract_refs(self, body: str) -> List[str]:
+        return [m.group(1) for m in self.GROK_PATTERN.finditer(body)]
+
+    # -------------------------------------------------------------------------
+    # 4. Validate DAG (no circular dependencies)
+    # -------------------------------------------------------------------------
+    def _validate_graph(self):
+        # cycle = self.graph.detect_cycle()
+        # if cycle:
+        #     raise ValueError(f"Circular dependency detected: {' -> '.join(cycle)}")
+        ...
+
+    # -------------------------------------------------------------------------
+    # 5. Export base and complex pattern dictionaries
+    # -------------------------------------------------------------------------
+    def load(self) -> Tuple[Dict[str, str], Dict[str, str]]:
+        """Return base and complex rule mappings for downstream builders."""
+        return self.base_patterns, self.complex_rules

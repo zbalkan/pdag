@@ -1,121 +1,269 @@
-from dataclasses import dataclass, field
-from typing import Callable
-import regex
+"""
+pdag.py — Probabilistic Directed Acyclic Graph (PDAG) implementation
+Faithful to liblognorm semantics, adapted for Grok-compatible rule parsing.
+"""
 
-ParserFunc = Callable[[str, int], tuple[str, int]] | None
+from __future__ import annotations
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Callable, TYPE_CHECKING
+import regex
+import logging
+
+if TYPE_CHECKING:
+    from grok_type import GrokType  # for static typing only
+
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Edge and Node Model
+# ---------------------------------------------------------------------------
+
+class EdgeKind(Enum):
+    """PDAG edge types (maps to liblognorm parsers)."""
+    LITERAL = 1   # ln_fixedStr parser
+    MOTIF = 2     # ln_field or type parser
 
 
 @dataclass
 class PDAGEdge:
-    target: str
-    parser: ParserFunc
-    field: str
-    priority: float
+    """Represents a transition in the PDAG."""
+    kind: EdgeKind
+    label: str
+    parser: Callable[[str, int], tuple[str, int] | None]
+    field_name: str | None
+    target: "PDAGNode"
+    priority: int
+
+    def __hash__(self):
+        return hash((self.kind, self.label, id(self.target)))
+
+    def __repr__(self):
+        return f"{self.kind.name}:{self.label}->{self.target.id}"
 
 
 @dataclass
 class PDAGNode:
-    name: str
+    """Represents a node in the PDAG."""
+    id: int
     edges: list[PDAGEdge] = field(default_factory=list)
     terminal: bool = False
 
-    def add_edge(self, edge: PDAGEdge):
-        self.edges.append(edge)
-        self.edges.sort(key=lambda e: -e.priority)
+    def signature(self) -> tuple:
+        """Structural signature for deduplication."""
+        return tuple(sorted(
+            (e.kind.name, e.label, e.field_name or "", id(e.target))
+            for e in self.edges
+        ))
+
+    def __repr__(self):
+        edge_str = ", ".join(f"{e.kind.name}:{e.label}->{e.target.id}" for e in self.edges)
+        return f"PDAGNode(id={self.id}, term={self.terminal}, edges=[{edge_str}])"
 
 
-def regex_parser(pattern: regex.Pattern) -> ParserFunc:
-    def _parser(text: str, pos: int):
-        while pos < len(text) and text[pos].isspace():
-            pos += 1
-        m = pattern.match(text[pos:])
-        if not m:
-            return None
-        return m.group(0), pos + m.end()
-    return _parser
-
+# ---------------------------------------------------------------------------
+# PDAG Core
+# ---------------------------------------------------------------------------
 
 class PDAG:
-    def __init__(self, type_registry: dict[str, regex.Pattern],
-                 complex_patterns: dict[str, str],
-                 priority_table: dict[str, float]):
-        self.nodes: dict[str, PDAGNode] = {}
+    """Faithful implementation of liblognorm’s PDAG core, Grok-adapted."""
+
+    def __init__(self, type_registry: dict[str, "GrokType"]):
         self.type_registry = type_registry
-        self.complex_patterns = complex_patterns
-        self.priority_table = priority_table
-        self.start = "__START__"
-        self.nodes[self.start] = PDAGNode(self.start)
+        self.root = PDAGNode(id=0)
+        self.nodes: list[PDAGNode] = [self.root]
+        self._next_id = 1
+        logger.debug("PDAG initialized with empty root node.")
 
-        for rule_name in complex_patterns:
-            sequence = self._flatten(rule_name)
-            self._add_rule(rule_name, sequence)
+    # -----------------------------------------------------------------------
+    # 1. Rule insertion
+    # -----------------------------------------------------------------------
+    def add_rule_entry(self, rule_entry):
+        """Insert a rule’s token chain into the PDAG."""
+        logger.debug("Adding rule '%s' to PDAG...", rule_entry.name)
+        current = self.root
 
-    def _flatten(self, rule_name: str, seen=None) -> list[dict[str, str]]:
-        if seen is None:
-            seen = set()
-        if rule_name in seen:
-            raise ValueError(f"Cyclic reference in rule: {rule_name}")
-        seen.add(rule_name)
+        for token in rule_entry.expr_tree.iter_tokens():
+            logger.debug("  Processing token: %s", token)
+            next_node = PDAGNode(id=self._next_id)
+            self._next_id += 1
 
-        body = self.complex_patterns.get(rule_name)
-        if not body:
-            raise ValueError(f"Missing complex pattern: {rule_name}")
-        try:
-            tokens = regex.findall(r"%\{([A-Za-z0-9_]+)(?::([^\}]+))?\}", body)
-        except Exception:
-            tokens = []
+            if token.is_literal():
+                parser = self._make_literal_parser(token.text)
+                edge = PDAGEdge(
+                    kind=EdgeKind.LITERAL,
+                    label=token.text,
+                    parser=parser,
+                    field_name=None,
+                    target=next_node,
+                    priority=len(token.text) * 1000,
+                )
+                logger.debug("    Added literal edge: %s", edge)
+            else:  # MOTIF
+                gtype = self.type_registry.get(token.type_name)
+                if not gtype:
+                    raise ValueError(f"Unknown Grok type '{token.type_name}' in rule '{rule_entry.name}'")
+                edge = PDAGEdge(
+                    kind=EdgeKind.MOTIF,
+                    label=token.type_name,
+                    parser=gtype.parser_func,
+                    field_name=token.field_name,
+                    target=next_node,
+                    priority=gtype.priority,
+                )
+                logger.debug("    Added motif edge: %s", edge)
 
-        sequence = []
-        for t, field in tokens:
-            if t in self.type_registry:
-                sequence.append({"type": t, "field": field})
-            elif t in self.complex_patterns:
-                sequence.extend(self._flatten(t, seen.copy()))
-            else:
-                raise ValueError(f"Unknown token {t} in {rule_name}")
-        return sequence
+            current.edges.append(edge)
+            self.nodes.append(next_node)
+            logger.debug("    Linked node %d -> node %d", current.id, next_node.id)
+            current = next_node
 
-    def _add_rule(self, rule_name: str, sequence: list[dict[str, str]]):
-        current = self.nodes[self.start]
-        for token in sequence:
-            tname = token["type"]
-            fname = token["field"]
-
-            parser = regex_parser(self.type_registry[tname])
-            priority = self.priority_table.get(tname, 0.0)
-            edge_target = f"{current.name}->{fname}"
-
-            if edge_target not in self.nodes:
-                self.nodes[edge_target] = PDAGNode(edge_target)
-
-            edge = PDAGEdge(target=edge_target, parser=parser, field=fname, priority=priority)
-            current.add_edge(edge)
-            current = self.nodes[edge_target]
         current.terminal = True
+        logger.debug("Rule '%s' chain complete. Terminal node: %d", rule_entry.name, current.id)
 
-    def _normalize_rec(self, node: PDAGNode, text: str, pos: int, result: dict[str, str]) -> dict[str, str] | None:
-        if not node.edges:
-            if node.terminal and pos == len(text):
+    # -----------------------------------------------------------------------
+    # 2. Collapse
+    # -----------------------------------------------------------------------
+    def collapse(self):
+        """Merge structurally identical subgraphs (pdagCollapse)."""
+        logger.info("Starting PDAG collapse (initial nodes=%d)...", len(self.nodes))
+        changed = True
+        iteration = 0
+        while changed:
+            iteration += 1
+            changed = False
+            signature_map: dict[tuple, PDAGNode] = {}
+            for node in list(self.nodes):
+                sig = node.signature()
+                if sig in signature_map:
+                    canonical = signature_map[sig]
+                    logger.debug("  Merging duplicate node %d -> canonical %d", node.id, canonical.id)
+                    self._redirect_edges(node, canonical)
+                    self.nodes.remove(node)
+                    changed = True
+                else:
+                    signature_map[sig] = node
+            logger.info("Collapse iteration %d complete (remaining nodes=%d)", iteration, len(self.nodes))
+        logger.info("PDAG collapse complete. Total nodes: %d", len(self.nodes))
+
+    def _redirect_edges(self, old: PDAGNode, new: PDAGNode):
+        """Redirect all edges pointing to `old` toward `new`."""
+        for n in self.nodes:
+            for e in n.edges:
+                if e.target is old:
+                    logger.debug("  Redirecting edge %s target %d -> %d", e, old.id, new.id)
+                    e.target = new
+
+    # -----------------------------------------------------------------------
+    # 3. Normalization / matching
+    # -----------------------------------------------------------------------
+    def normalize(self, text: str) -> dict[str, object] | None:
+        """Run deterministic PDAG traversal (pdagMatch)."""
+        logger.debug("Starting normalization for input: '%s'", text)
+        stack: list[tuple[PDAGNode, int, dict[str, object]]] = [(self.root, 0, {})]
+        visited = 0
+
+        while stack:
+            node, pos, result = stack.pop()
+            visited += 1
+            logger.debug("  Visiting node %d, pos=%d, partial=%s", node.id, pos, result)
+
+            if pos == len(text) and node.terminal:
+                logger.debug("  Match successful at node %d after %d steps", node.id, visited)
                 return result
-            return None
 
-        for edge in node.edges:
-            if edge.parser is None:
-                raise Exception(f"Edge '{edge}' does not have a parser.")
+            for edge in sorted(node.edges, key=lambda e: -e.priority):
+                parsed = edge.parser(text, pos)
+                if not parsed:
+                    logger.debug("    Edge %s failed at pos %d", edge, pos)
+                    continue
+                match, new_pos = parsed
+                new_result = result.copy()
+                if edge.field_name:
+                    self._deep_set(new_result, edge.field_name, match.strip())
+                    logger.debug("    Captured field %s='%s'", edge.field_name, match.strip())
+                stack.append((edge.target, new_pos, new_result))
+                logger.debug("    Following edge %s -> node %d (new_pos=%d)", edge, edge.target.id, new_pos)
 
-            parsed = edge.parser(text, pos)
-            if not parsed:
-                continue
-            token, new_pos = parsed
-            new_result = result.copy()
-            if edge.field:
-                new_result[edge.field] = token
-            res = self._normalize_rec(self.nodes[edge.target], text, new_pos, new_result)
-            if res:
-                return res
+        logger.debug("No match found after %d expansions", visited)
         return None
 
-    def normalize(self, text: str) -> dict[str, str] | None:
-        res = self._normalize_rec(self.nodes[self.start], text, 0, {})
+    def _deep_set(self, result: dict[str, object], field_path: str, value: object):
+        """Set nested field path (e.g., 'ctx.user.name')."""
+        parts = field_path.split('.')
+        cur: dict[str, object] = result  # force Pylance to see dict
+        for p in parts[:-1]:
+            if p not in cur or not isinstance(cur[p], dict):
+                cur[p] = {}
+            cur = cur[p]  # type: ignore[assignment]
+        cur[parts[-1]] = value
+        logger.debug("      Set nested field %s = %s", field_path, value)
 
-        return res
+    # -----------------------------------------------------------------------
+    # Helpers
+    # -----------------------------------------------------------------------
+    def _make_literal_parser(self, text: str):
+        """Generate a regex-based parser for fixed literals."""
+        pat = regex.compile(regex.escape(text))
+        logger.debug("  Compiled literal regex for '%s'", text)
+
+        def _parser(msg: str, pos: int):
+            m = pat.match(msg, pos)
+            if not m:
+                return None
+            return (m.group(0), m.end())
+
+        return _parser
+
+    def __repr__(self):
+        return f"PDAG(nodes={len(self.nodes)})"
+
+    # -----------------------------------------------------------------------
+    # 4. Visualization (Graphviz DOT exporter)
+    # -----------------------------------------------------------------------
+    def trace_dump(self, filename: str | None = None, highlight: bool = True) -> str:
+        """
+        Export the PDAG as Graphviz DOT format for visualization.
+        This mirrors liblognorm's dbgprintGraph(), but produces structured output.
+
+        Args:
+            filename: if provided, writes DOT output to file.
+            highlight: if True, colors LITERAL (blue) and MOTIF (green) edges.
+
+        Returns:
+            str: DOT source representation.
+        """
+        lines: list[str] = []
+        lines.append("digraph PDAG {")
+        lines.append("  rankdir=LR;")  # left-to-right visualization
+        lines.append('  node [shape=circle, fontname="Courier", fontsize=10];')
+        lines.append('  edge [fontname="Courier", fontsize=9];')
+
+        for node in self.nodes:
+            shape = "doublecircle" if node.terminal else "circle"
+            label = f"n{node.id}"
+            lines.append(f'  n{node.id} [label="{label}", shape={shape}];')
+
+            for edge in node.edges:
+                color = "black"
+                if highlight:
+                    if edge.kind == EdgeKind.LITERAL:
+                        color = "blue"
+                    elif edge.kind == EdgeKind.MOTIF:
+                        color = "green"
+                field = f" ({edge.field_name})" if edge.field_name else ""
+                safe_label = edge.label.replace('"', '\\"')
+                lines.append(
+                    f'  n{node.id} -> n{edge.target.id} [label="{edge.kind.name}:{safe_label}{field}", color="{color}"];'
+                )
+
+        lines.append("}")
+        dot_src = "\n".join(lines)
+
+        if filename:
+            with open(filename, "w", encoding="utf-8") as f:
+                f.write(dot_src)
+            logger.info("PDAG Graphviz dump written to %s", filename)
+
+        return dot_src
