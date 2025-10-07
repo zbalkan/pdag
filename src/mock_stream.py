@@ -3,7 +3,6 @@ MockLogStream — a simple iterator that yields log lines
 from one or more files in a directory, simulating a live feed.
 """
 
-import os
 import logging
 from pathlib import Path
 from typing import Iterator
