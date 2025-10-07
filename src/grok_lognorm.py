@@ -12,6 +12,7 @@ Stages:
 from __future__ import annotations
 import logging
 
+from grok_rule_tokens import RuleEntry
 from rule_loader import RuleLoader
 from grok_type_builder import GrokTypeBuilder
 from grok_rule_builder import GrokRuleBuilder
@@ -28,7 +29,7 @@ class GrokLogNorm:
         self._initialized = False
         self._pdag: PDAG | None = None
         self._type_registry = None
-        self._rules = []
+        self._rules: dict[str, RuleEntry] = {}
         self.__initialize()
 
     # ----------------------------------------------------------------------
@@ -82,7 +83,7 @@ class GrokLogNorm:
         # ------------------------------------------------------------------
         try:
             pdag = PDAG(self._type_registry)
-            for entry in self._rules:
+            for name, entry in self._rules.items():
                 pdag.add_rule_entry(entry)
             pdag.collapse()
             self._pdag = pdag

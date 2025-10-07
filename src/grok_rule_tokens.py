@@ -17,10 +17,24 @@ class SequenceExpr:
     parts: list[LiteralToken | MotifToken]
     def __repr__(self): return "Seq[" + ", ".join(map(repr, self.parts)) + "]"
 
+    def iter_tokens(self):
+        """Yield all tokens in this sequence."""
+        for p in self.parts:
+            yield p
+
 @dataclass
 class AltExpr:
     options: list[SequenceExpr]
     def __repr__(self): return "Alt[" + " | ".join(map(repr, self.options)) + "]"
+
+    def iter_tokens(self):
+        """
+        Yield tokens for all branches sequentially.
+        PDAG builder does not distinguish alternations here;
+        flattening preserves rule structure equivalently.
+        """
+        for seq in self.options:
+            yield from seq.iter_tokens()
 
 @dataclass
 class RuleEntry:

@@ -10,6 +10,8 @@ from typing import Callable, TYPE_CHECKING
 import regex
 import logging
 
+from grok_rule_tokens import LiteralToken, RuleEntry
+
 if TYPE_CHECKING:
     from grok_type import GrokType  # for static typing only
 
@@ -79,7 +81,7 @@ class PDAG:
     # -----------------------------------------------------------------------
     # 1. Rule insertion
     # -----------------------------------------------------------------------
-    def add_rule_entry(self, rule_entry):
+    def add_rule_entry(self, rule_entry: RuleEntry):
         """Insert a rule’s token chain into the PDAG."""
         logger.debug("Adding rule '%s' to PDAG...", rule_entry.name)
         current = self.root
@@ -89,7 +91,7 @@ class PDAG:
             next_node = PDAGNode(id=self._next_id)
             self._next_id += 1
 
-            if token.is_literal():
+            if isinstance(token, LiteralToken):
                 parser = self._make_literal_parser(token.text)
                 edge = PDAGEdge(
                     kind=EdgeKind.LITERAL,

@@ -50,7 +50,11 @@ class GrokTypeBuilder:
         return parser_func
 
     def __sanitize_brackets(self, pattern: str) -> str:
-        """Normalize nested capture groups like (?< [foo][bar] >) → (?<foo_bar>)."""
+        """
+        Normalize nested capture names like:
+          (?<[rails][controller][class]>...) → (?<rails_controller_class>...)
+        Applies globally within the pattern, ensuring Python-regex validity.
+        """
         import regex as re
 
         def replace_nested_brackets(m: re.Match) -> str:
@@ -58,6 +62,6 @@ class GrokTypeBuilder:
             underscored = "_".join(re.findall(r"\[(\w+)\]", inner))
             return f"<{underscored}>"
 
-        if re.match(r"\(\?P?<([A-Za-z_\[][A-Za-z0-9_\[\]]*)>", pattern):
-            return re.sub(r"<((?:\[\w+\])+)>", replace_nested_brackets, pattern)
-        return pattern
+        # Replace all nested capture names anywhere in the pattern
+        return re.sub(r"<((?:\[\w+\])+)>", replace_nested_brackets, pattern)
+
