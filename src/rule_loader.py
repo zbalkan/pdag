@@ -6,7 +6,6 @@ Faithful to liblognorm semantics but Grok-compatible.
 from __future__ import annotations
 from dataclasses import dataclass, field
 import os
-from typing import Dict, List, Tuple
 
 import regex
 from rule_dependency_graph import RuleDependencyGraph
@@ -20,9 +19,9 @@ class RuleLoader:
     """
     pattern_dir: str
     graph: RuleDependencyGraph = field(default_factory=RuleDependencyGraph)
-    base_patterns: Dict[str, str] = field(default_factory=dict)
-    complex_rules: Dict[str, str] = field(default_factory=dict)
-    aliases: Dict[str, str] = field(default_factory=dict)
+    base_patterns: dict[str, str] = field(default_factory=dict)
+    complex_rules: dict[str, str] = field(default_factory=dict)
+    aliases: dict[str, str] = field(default_factory=dict)
 
     GROK_PATTERN = regex.compile(r"%{([A-Za-z0-9_]+)(?::([A-Za-z0-9_\[\]]+))}")
 
@@ -35,8 +34,8 @@ class RuleLoader:
     # -------------------------------------------------------------------------
     # 1. Load all .grok/.pattern/.rulebase files in directory
     # -------------------------------------------------------------------------
-    def _load_from_dir(self, path: str) -> Dict[str, str]:
-        rules: Dict[str, str] = {}
+    def _load_from_dir(self, path: str) -> dict[str, str]:
+        rules: dict[str, str] = {}
         for root, _, files in os.walk(path):
             for f in files:
                 # if not f.endswith((".grok", ".pattern", ".rulebase")):
@@ -59,7 +58,7 @@ class RuleLoader:
     # -------------------------------------------------------------------------
     # 2. Classify rules into base / alias / complex
     # -------------------------------------------------------------------------
-    def _classify_rules(self, raw_rules: Dict[str, str]):
+    def _classify_rules(self, raw_rules: dict[str, str]):
         for name, body in raw_rules.items():
             if name == 'IP':
                 print('')
@@ -76,12 +75,12 @@ class RuleLoader:
     # -------------------------------------------------------------------------
     # 3. Build dependency graph
     # -------------------------------------------------------------------------
-    def _build_dependency_graph(self, raw_rules: Dict[str, str]):
+    def _build_dependency_graph(self, raw_rules: dict[str, str]):
         for name, body in raw_rules.items():
             for ref in self._extract_refs(body):
                 self.graph.add_edge(name, ref)
 
-    def _extract_refs(self, body: str) -> List[str]:
+    def _extract_refs(self, body: str) -> list[str]:
         return [m.group(1) for m in self.GROK_PATTERN.finditer(body)]
 
     # -------------------------------------------------------------------------
@@ -96,6 +95,6 @@ class RuleLoader:
     # -------------------------------------------------------------------------
     # 5. Export base and complex pattern dictionaries
     # -------------------------------------------------------------------------
-    def load(self) -> Tuple[Dict[str, str], Dict[str, str]]:
+    def load(self) -> tuple[dict[str, str], dict[str, str]]:
         """Return base and complex rule mappings for downstream builders."""
         return self.base_patterns, self.complex_rules
