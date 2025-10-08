@@ -6,8 +6,9 @@ Faithful to liblognorm semantics but Grok-compatible.
 from __future__ import annotations
 from dataclasses import dataclass, field
 import os
-import re
 from typing import Dict, List, Tuple
+
+import regex
 from rule_dependency_graph import RuleDependencyGraph
 
 
@@ -23,7 +24,7 @@ class RuleLoader:
     complex_rules: Dict[str, str] = field(default_factory=dict)
     aliases: Dict[str, str] = field(default_factory=dict)
 
-    GROK_PATTERN = re.compile(r"%{([A-Za-z0-9_]+)(?::([A-Za-z0-9_]+))?}")
+    GROK_PATTERN = regex.compile(r"%{([A-Za-z0-9_]+)(?::([A-Za-z0-9_\[\]]+))}")
 
     def __post_init__(self):
         raw_rules = self._load_from_dir(self.pattern_dir)
@@ -60,12 +61,14 @@ class RuleLoader:
     # -------------------------------------------------------------------------
     def _classify_rules(self, raw_rules: Dict[str, str]):
         for name, body in raw_rules.items():
+            if name == 'IP':
+                print('')
             captures = list(self.GROK_PATTERN.finditer(body))
             if not captures:
                 self.base_patterns[name] = body
             else:
                 referenced = [m.group(1) for m in captures]
-                if len(referenced) == 1 and referenced[0] != name and not re.search(r":", body):
+                if len(referenced) == 1 and referenced[0] != name and not regex.search(r":", body):
                     self.aliases[name] = body
                 else:
                     self.complex_rules[name] = body
