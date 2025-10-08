@@ -7,7 +7,7 @@ to support full Grok alternation and literal preservation.
 """
 
 from __future__ import annotations
-import re
+import regex
 from dataclasses import dataclass, field
 
 from grok_rule_tokens import (
@@ -31,7 +31,7 @@ class GrokRuleBuilder:
     type_registry: dict[str, GrokType] | None = None
     rules: dict[str, RuleEntry] = field(default_factory=dict)
 
-    GROK_PATTERN = re.compile(r"%{([A-Za-z0-9_]+)(?::([A-Za-z0-9_\.]+))?}")
+    GROK_PATTERN = regex.compile(r"%{([\w]+)(?::([\w\[\]\.]+))(?::([\w]+))?}")
 
     def __init__(self, type_registry: dict[str, GrokType]):
         self.type_registry = type_registry
@@ -131,13 +131,36 @@ class GrokRuleBuilder:
                 if literal:
                     tokens.append(LiteralToken(text=literal))
 
-            type_name, field_name = match.groups()
+            type_name, field_name, _ = match.groups()
 
             # ---- type existence validation ----
-            if self.type_registry is not None and type_name not in self.type_registry:
-                raise ValueError(f"Unknown type '{type_name}' referenced in rule: {body}")
+            if self.type_registry is None:
+                raise RuntimeError('Type registry cannot be None')
+            
+            if type_name in self.type_registry: # Use the types in the type registry.
+                tokens.append(MotifToken(type_name=type_name, field_name=field_name))
+            elif type_name in self.rules: # Use another rule
+                entry = self.rules[type_name]
+                exp = entry.expr_tree
+                for nested_token in exp.iter_tokens():
+                    # Fix the field value
+                    if isinstance(nested_token, MotifToken):
+                        old_field_name = nested_token.field_name
+                        new_field_name = None
+                        if old_field_name:
+                            last_char = old_field_name[-1]
+                            if last_char != ']': # field.nested.field
+                                new_field_name = f'{field_name}.{old_field_name}'
+                            else: # [field][nested][field]
+                                new_field_name = f'{field_name}{old_field_name}'
+                        else:
+                            if field_name: # if there is no previous field name, inherit the new one.
+                                new_field_name = field_name
+                        if new_field_name:
+                            nested_token.field_name = new_field_name
 
-            tokens.append(MotifToken(type_name=type_name, field_name=field_name))
+                    tokens.append(nested_token)
+
             pos = end
 
         # Trailing literal
