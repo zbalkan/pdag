@@ -69,41 +69,49 @@ class GrokRuleBuilder:
 
     def _split_alternatives(self, body: str) -> list[str]:
         """
-        Splits a Grok pattern into top-level alternatives.
-        Protects nested parentheses and %{...} groups.
+        Splits a Grok pattern into a flat list of alternatives.
+        It handles top-level '|' separators and also unpacks
+        alternatives from within non-capturing groups like '(?:...)'.
 
         Example:
             "foo %{IP}|%{HOSTNAME}" → ["foo %{IP}", "%{HOSTNAME}"]
-            "%{IPORHOST}" → ["%{IPORHOST}"]  (no split)
+            "(?:%{IPV6}|%{IPV4})" → ["%{IPV6}", "%{IPV4}"]
+            "%{IPORHOST}" → ["%{IPORHOST}"]
         """
+        # Check if the entire pattern is a single non-capturing group
+        if body.startswith("(?:") and body.endswith(")"):
+            # Extract the content inside the group
+            inner_content = body[3:-1]
+            # Recursively call the function on the inner content
+            # This allows handling nested groups if ever needed
+            return self._split_alternatives(inner_content)
+
+        # If not a group, proceed with the original splitting logic
         parts, buf = [], []
         depth_paren, depth_grok = 0, 0
         i = 0
         while i < len(body):
-            ch = body[i]
-
-            # Track %{...}
-            if body[i : i + 2] == "%{":
+            if body[i:i+2] == '%{':
+                buf.append('%{')
                 depth_grok += 1
-                buf.append(ch)
-                i += 1  # skip ahead
-            elif ch == "}" and depth_grok > 0:
-                depth_grok -= 1
-
-            # Track parentheses nesting
-            elif ch == "(":
-                depth_paren += 1
-            elif ch == ")" and depth_paren > 0:
-                depth_paren -= 1
-
-            # Split on | only if not nested
-            elif ch == "|" and depth_paren == 0 and depth_grok == 0:
-                parts.append("".join(buf).strip())
-                buf = []
-                i += 1
+                i += 2
                 continue
 
-            buf.append(ch)
+            ch = body[i]
+
+            # Split on | only if we are at the top level
+            if ch == '|' and depth_paren == 0 and depth_grok == 0:
+                parts.append("".join(buf).strip())
+                buf = []
+            else:
+                if ch == '(':
+                    depth_paren += 1
+                elif ch == ')' and depth_paren > 0:
+                    depth_paren -= 1
+                elif ch == '}' and depth_grok > 0:
+                    depth_grok -= 1
+                buf.append(ch)
+            
             i += 1
 
         if buf:
