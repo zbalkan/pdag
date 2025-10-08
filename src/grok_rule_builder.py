@@ -31,7 +31,7 @@ class GrokRuleBuilder:
     type_registry: dict[str, GrokType] | None = None
     rules: dict[str, RuleEntry] = field(default_factory=dict)
 
-    GROK_PATTERN = regex.compile(r"%{([\w]+)(?::([\w\[\]\.]+))(?::([\w]+))?}")
+    MOTIF_PATTERN = regex.compile(r"%{([\w]+)(?::([\w\[\]\.]+))?(?::([\w]+))?}")
 
     def __init__(self, type_registry: dict[str, GrokType]):
         self.type_registry = type_registry
@@ -122,7 +122,7 @@ class GrokRuleBuilder:
         tokens: list[LiteralToken | MotifToken] = []
         pos = 0
 
-        for match in self.GROK_PATTERN.finditer(body):
+        for match in self.MOTIF_PATTERN.finditer(body):
             start, end = match.span()
 
             # Capture literal before motif
@@ -145,14 +145,17 @@ class GrokRuleBuilder:
                 for nested_token in exp.iter_tokens():
                     # Fix the field value
                     if isinstance(nested_token, MotifToken):
-                        old_field_name = nested_token.field_name
+                        nested_field_name = nested_token.field_name
                         new_field_name = None
-                        if old_field_name:
-                            last_char = old_field_name[-1]
-                            if last_char != ']': # field.nested.field
-                                new_field_name = f'{field_name}.{old_field_name}'
-                            else: # [field][nested][field]
-                                new_field_name = f'{field_name}{old_field_name}'
+                        if nested_field_name:
+                            if field_name:
+                                last_char = field_name[-1]
+                                if last_char != ']': # field.nested.field
+                                    new_field_name = f'{field_name}.{nested_field_name}'
+                                else: # [field][nested][field]
+                                    new_field_name = f'{field_name}{nested_field_name}'
+                            else:
+                                new_field_name = nested_field_name
                         else:
                             if field_name: # if there is no previous field name, inherit the new one.
                                 new_field_name = field_name
@@ -160,7 +163,8 @@ class GrokRuleBuilder:
                             nested_token.field_name = new_field_name
 
                     tokens.append(nested_token)
-
+            else:
+                raise RuntimeError('The reference has no matching type or rule')
             pos = end
 
         # Trailing literal
