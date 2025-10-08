@@ -26,6 +26,7 @@ class EdgeKind(Enum):
     """PDAG edge types (maps to liblognorm parsers)."""
     LITERAL = 1   # ln_fixedStr parser
     MOTIF = 2     # ln_field or type parser
+    EPSILON = 3   # ε-transitions for optional groups (no text consumed)
 
 
 @dataclass
@@ -78,15 +79,13 @@ class PDAG:
         self._next_id = 1
         logger.debug("PDAG initialized with empty root node.")
 
-    # -----------------------------------------------------------------------
-    # 1. Rule insertion
-    # -----------------------------------------------------------------------
+    
     def add_rule_entry(self, rule_entry: RuleEntry):
         """Insert a rule’s token chain into the PDAG."""
         logger.debug("Adding rule '%s' to PDAG...", rule_entry.name)
         current = self.root
 
-        for token in rule_entry.expr_tree.iter_tokens():
+        for token in self._iter_expr_tokens(rule_entry.expr_tree):
             logger.debug("  Processing token: %s", token)
             next_node = PDAGNode(id=self._next_id)
             self._next_id += 1
@@ -269,3 +268,50 @@ class PDAG:
             logger.info("PDAG Graphviz dump written to %s", filename)
 
         return dot_src
+
+    # -----------------------------------------------------------------------
+    # Node factory for AST transformer
+    # -----------------------------------------------------------------------
+    def new_node(self) -> PDAGNode:
+        """Allocate and register a new PDAG node."""
+        node = PDAGNode(id=self._next_id)
+        self._next_id += 1
+        self.nodes.append(node)
+        return node
+
+    # -----------------------------------------------------------------------
+    # Epsilon edge helper (optional)
+    # -----------------------------------------------------------------------
+    def add_epsilon_edge(self, src: PDAGNode, dst: PDAGNode):
+        """Link nodes without consuming input (used for optional groups)."""
+        edge = PDAGEdge(
+            kind=EdgeKind.EPSILON,
+            label="ε",
+            parser=self._make_epsilon_parser(),
+            field_name=None,
+            target=dst,
+            priority=0,
+        )
+        src.edges.append(edge)
+        logger.debug("    Added epsilon edge: %s", edge)
+
+    def _make_epsilon_parser(self):
+        """Parser that consumes no input but transitions to next node."""
+        def _parser(msg: str, pos: int):
+            return ("", pos)
+        return _parser
+
+    def _iter_expr_tokens(self, expr):
+        """Recursively yield tokens from SequenceExpr, AltExpr, or GroupExpr."""
+        from grok_rule_tokens import SequenceExpr, AltExpr, GroupExpr
+
+        if isinstance(expr, SequenceExpr):
+            for part in expr.parts:
+                yield from self._iter_expr_tokens(part)
+        elif isinstance(expr, AltExpr):
+            for branch in expr.options:
+                yield from self._iter_expr_tokens(branch)
+        elif hasattr(expr, "inner"):  # GroupExpr or similar
+            yield from self._iter_expr_tokens(expr.inner)
+        else:
+            yield expr

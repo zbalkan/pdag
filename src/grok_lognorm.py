@@ -17,6 +17,7 @@ from rule_loader import RuleLoader
 from grok_type_builder import GrokTypeBuilder
 from grok_rule_builder import GrokRuleBuilder
 from pdag import PDAG
+from transformer import ASTtoPDAGTransformer
 
 logger = logging.getLogger(__name__)
 
@@ -69,10 +70,10 @@ class GrokLogNorm:
         # 3. Build rules (complex patterns → tokenized rule entries)
         # ------------------------------------------------------------------
         try:
-            rule_builder = GrokRuleBuilder(self._type_registry)
+            builder = GrokRuleBuilder(self._type_registry)
             for name, body in complex_patterns.items():
-                rule_builder.add_rule(name, body)
-            self._rules = rule_builder.build_entries()
+                builder.add_rule(name, body)
+            self._rules = builder.build_entries()
             logger.info("Built %d rule entries.", len(self._rules))
         except Exception as e:
             logger.exception("Failed to build rule entries: %s", e)
@@ -83,9 +84,11 @@ class GrokLogNorm:
         # ------------------------------------------------------------------
         try:
             pdag = PDAG(self._type_registry)
-            for name, entry in self._rules.items():
-                pdag.add_rule_entry(entry)
+            transformer = ASTtoPDAGTransformer(pdag)
+            for rule in self._rules.values():
+                transformer.insert_rule(rule)
             pdag.collapse()
+            pdag.trace_dump('./pdag.dot')
             self._pdag = pdag
             logger.info("PDAG built and collapsed (nodes=%d).", len(pdag.nodes))
         except Exception as e:
