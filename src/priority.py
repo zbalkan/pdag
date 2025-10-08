@@ -1,4 +1,4 @@
-import re
+import regex
 
 class RegexSpecificity:
     def __init__(self, weights=None):
@@ -10,11 +10,11 @@ class RegexSpecificity:
         score = 0
 
         # Literal span: contiguous literal characters
-        literal_spans = re.findall(r'(?:[a-zA-Z0-9\-_\.]+)', pattern)
+        literal_spans = regex.findall(r'(?:[a-zA-Z0-9\-_\.]+)', pattern)
         score += len(''.join(literal_spans)) * self.weights["literal"]
 
         # Fixed-width bounded groups: {n}, {n,n}
-        bounded = re.findall(r'\{(\d+),(\d+)\}', pattern)
+        bounded = regex.findall(r'\{(\d+),(\d+)\}', pattern)
         for m, n in bounded:
             if m == n:
                 score += self.weights["bounded_group"]
@@ -26,11 +26,11 @@ class RegexSpecificity:
             score += self.weights["anchor"]
 
         # Quantifier penalty: greedy *, +, ?, or open-ended {m,}
-        quantifiers = len(re.findall(r'(\*|\+|\?|\{\d+,\})', pattern))
+        quantifiers = len(regex.findall(r'(\*|\+|\?|\{\d+,\})', pattern))
         score -= quantifiers * self.weights["quantifier_penalty"]
 
         # Unbounded alternations (not in group): simple heuristic
-        unbounded_alts = len(re.findall(r'\|', pattern))
+        unbounded_alts = len(regex.findall(r'\|', pattern))
         score -= unbounded_alts * self.weights["unbounded_alternation"]
 
         return max(score, 1)  # Ensure priority is positive to avoid sort conflicts
