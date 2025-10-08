@@ -11,8 +11,10 @@ import regex
 from dataclasses import dataclass, field
 
 from grok_rule_tokens import (
+    IntermediateToken,
     LiteralToken,
     MotifToken,
+    RuleRefToken,
     SequenceExpr,
     AltExpr,
     RuleEntry,
@@ -50,7 +52,9 @@ class GrokRuleBuilder:
         )
 
     def build_entries(self) -> dict[str, RuleEntry]:
-        """Return all parsed rule entries (for PDAG consumption)."""
+        """Resolve deferred rule references after all have been parsed."""
+        for rule in self.rules.values():
+            rule.expr_tree = self._resolve_rule_references(rule.expr_tree)
         return self.rules
 
     # ----------------------------------------------------------------------
@@ -119,7 +123,7 @@ class GrokRuleBuilder:
         return [p for p in parts if p]
 
     def _parse_sequence(self, body: str) -> SequenceExpr:
-        tokens: list[LiteralToken | MotifToken] = []
+        tokens: list[IntermediateToken] = []
         pos = 0
 
         for match in self.MOTIF_PATTERN.finditer(body):
@@ -139,32 +143,12 @@ class GrokRuleBuilder:
             
             if type_name in self.type_registry: # Use the types in the type registry.
                 tokens.append(MotifToken(type_name=type_name, field_name=field_name))
-            elif type_name in self.rules: # Use another rule
-                entry = self.rules[type_name]
-                exp = entry.expr_tree
-                for nested_token in exp.iter_tokens():
-                    # Fix the field value
-                    if isinstance(nested_token, MotifToken):
-                        nested_field_name = nested_token.field_name
-                        new_field_name = None
-                        if nested_field_name:
-                            if field_name:
-                                last_char = field_name[-1]
-                                if last_char != ']': # field.nested.field
-                                    new_field_name = f'{field_name}.{nested_field_name}'
-                                else: # [field][nested][field]
-                                    new_field_name = f'{field_name}{nested_field_name}'
-                            else:
-                                new_field_name = nested_field_name
-                        else:
-                            if field_name: # if there is no previous field name, inherit the new one.
-                                new_field_name = field_name
-                        if new_field_name:
-                            nested_token.field_name = new_field_name
-
-                    tokens.append(nested_token)
+            elif type_name in self.rules:
+                # Delay resolution until all rules are defined
+                tokens.append(RuleRefToken(rule_name=type_name, field_name=field_name))
             else:
-                raise RuntimeError('The reference has no matching type or rule')
+                # Defer resolution for forward references too
+                tokens.append(RuleRefToken(rule_name=type_name, field_name=field_name))
             pos = end
 
         # Trailing literal
@@ -176,14 +160,43 @@ class GrokRuleBuilder:
         tokens = self._normalize_concatenation(tokens)
         return SequenceExpr(parts=tokens)
 
+    def _resolve_rule_references(self, expr):
+        if isinstance(expr, AltExpr):
+            expr.options = [self._resolve_rule_references(opt) for opt in expr.options]
+            return expr
+
+        if isinstance(expr, SequenceExpr):
+            resolved_parts = []
+            for token in expr.parts:
+                if isinstance(token, RuleRefToken):
+                    if token.rule_name not in self.rules:
+                        raise RuntimeError(f"Unknown rule reference: {token.rule_name}")
+                    entry = self.rules[token.rule_name]
+                    for nested in entry.expr_tree.iter_tokens():
+                        if isinstance(nested, MotifToken):
+                            nested.field_name = self._compose_field_name(token.field_name, nested.field_name)
+                        resolved_parts.append(nested)
+                else:
+                    resolved_parts.append(token)
+            expr.parts = resolved_parts
+        return expr
+
+    def _compose_field_name(self, outer: str | None, inner: str | None) -> str | None:
+        """Reuses your existing logic for merging field names."""
+        if not inner:
+            return outer
+        if not outer:
+            return inner
+        return f"{outer}.{inner}" if not outer.endswith("]") else f"{outer}{inner}"
+
     def _normalize_concatenation(
-        self, tokens: list[LiteralToken | MotifToken]
-    ) -> list[LiteralToken | MotifToken]:
+        self, tokens: list[IntermediateToken]
+    ) -> list[IntermediateToken]:
         """
         Inserts explicit empty-literal tokens when two motifs are adjacent
         without a literal separator. This preserves sequencing semantics.
         """
-        normalized: list[LiteralToken | MotifToken] = []
+        normalized: list[IntermediateToken] = []
         for i, t in enumerate(tokens):
             normalized.append(t)
             if (

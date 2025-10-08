@@ -13,8 +13,15 @@ class MotifToken:
         return f"Motif({self.type_name}:{self.field_name})" if self.field_name else f"Motif({self.type_name})"
 
 @dataclass
+class RuleRefToken:
+    rule_name: str
+    field_name: str | None = None
+
+IntermediateToken = LiteralToken | MotifToken | RuleRefToken
+
+@dataclass
 class SequenceExpr:
-    parts: list[LiteralToken | MotifToken]
+    parts: list[IntermediateToken]
     def __repr__(self): return "Seq[" + ", ".join(map(repr, self.parts)) + "]"
 
     def iter_tokens(self):
@@ -41,3 +48,4 @@ class RuleEntry:
     name: str
     raw_pattern: str
     expr_tree: SequenceExpr | AltExpr
+
