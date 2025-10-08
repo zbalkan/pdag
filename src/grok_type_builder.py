@@ -16,7 +16,6 @@ class GrokTypeBuilder:
     # ----------------------------------------------------------------------
     def add_type(self, name: str, pattern: str):
         """Register a Grok base type with compiled regex and computed priority."""
-        pattern = self.__sanitize_brackets(pattern)
         priority = self._get_priority(pattern)
         parser_func = self._compile_regex(pattern)
         self.registry[name] = GrokType(
@@ -48,20 +47,3 @@ class GrokTypeBuilder:
             return (m.group(0), m.end())
 
         return parser_func
-
-    def __sanitize_brackets(self, pattern: str) -> str:
-        """
-        Normalize nested capture names like:
-          (?<[rails][controller][class]>...) → (?<rails_controller_class>...)
-        Applies globally within the pattern, ensuring Python-regex validity.
-        """
-        import regex as re
-
-        def replace_nested_brackets(m: re.Match) -> str:
-            inner = m.group(1)
-            underscored = "_".join(re.findall(r"\[(\w+)\]", inner))
-            return f"<{underscored}>"
-
-        # Replace all nested capture names anywhere in the pattern
-        return re.sub(r"<((?:\[\w+\])+)>", replace_nested_brackets, pattern)
-

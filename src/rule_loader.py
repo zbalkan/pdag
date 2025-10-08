@@ -23,7 +23,7 @@ class RuleLoader:
     complex_rules: dict[str, str] = field(default_factory=dict)
     aliases: dict[str, str] = field(default_factory=dict)
 
-    GROK_PATTERN = regex.compile(r"%{([A-Za-z0-9_]+)(?::([A-Za-z0-9_\[\]]+))}")
+    GROK_PATTERN = regex.compile(r"%{([\w]+)(?::([\w\[\]\.]+))(?::([\w]+))?}")
 
     def __post_init__(self):
         raw_rules = self._load_from_dir(self.pattern_dir)
@@ -60,8 +60,7 @@ class RuleLoader:
     # -------------------------------------------------------------------------
     def _classify_rules(self, raw_rules: dict[str, str]):
         for name, body in raw_rules.items():
-            if name == 'IP':
-                print('')
+            body = self.__sanitize_brackets(body)
             captures = list(self.GROK_PATTERN.finditer(body))
             if not captures:
                 self.base_patterns[name] = body
@@ -98,3 +97,26 @@ class RuleLoader:
     def load(self) -> tuple[dict[str, str], dict[str, str]]:
         """Return base and complex rule mappings for downstream builders."""
         return self.base_patterns, self.complex_rules
+
+
+    def __sanitize_brackets(self, pattern: str) -> str:
+        def replace_nested_brackets_in_cg(m: regex.Match) -> str:
+            inner = m.group(1)
+            underscored = "_".join(regex.findall(r"\[(\w+)\]", inner))
+            return f"<{underscored}>"
+
+        # Step 1: Sanitize named capture groups like <[rails][controller]> → <rails_controller>
+        sanitized = regex.sub(r"<((?:\[\w+\])+)>", replace_nested_brackets_in_cg, pattern)
+
+        # Step 2: Replace bracketed IDs like [http][method] → http.method
+        def id_replacer(m: regex.Match) -> str:
+            raw_id = m.group(1)
+            if regex.match(r"^\[.+\]$", raw_id):  # Entirely bracketed
+                parts = regex.findall(r"\[([^\[\]]+)\]", raw_id)
+                return f"{'.'.join(parts)}"
+            return m.group(0)
+
+        result = regex.sub(r"((?:\[\w+\])+)", id_replacer, sanitized)
+
+        return result
+
