@@ -19,7 +19,7 @@ class GrokRuleBuilder:
     """
 
     type_registry: dict[str, GrokType] | None = None
-    rules: dict[str, RuleEntry] = field(default_factory=dict)
+    rules: dict[str, RuleEntry] = dict()
 
     MOTIF_PATTERN = regex.compile(r"%{([\w]+)(?::([\w\[\]\.]+))?(?::([\w]+))?}")
 

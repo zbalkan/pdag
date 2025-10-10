@@ -254,7 +254,7 @@ class PDAG:
                     elif edge.kind == EdgeKind.MOTIF:
                         color = "green"
                 field = f" ({edge.field_name})" if edge.field_name else ""
-                safe_label = edge.label.replace('"', '\\"')
+                safe_label = edge.label.replace("\\", "\\\\").replace('"', '\\"')
                 lines.append(
                     f'  n{node.id} -> n{edge.target.id} [label="{edge.kind.name}:{safe_label}{field}", color="{color}"];'
                 )
