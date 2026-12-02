@@ -20,6 +20,11 @@ class PriorityTests(unittest.TestCase):
                      ("[a-z]*", "[a-z]*?"), ("a{0}", "")]:
             self.assertIs(compare(a, b), Relation.EQUIVALENT)
 
+    def test_catch_all_equivalence(self):
+        self.assertIs(compare(".*", ".*?"), Relation.EQUIVALENT)
+        ranks = PriorityIndex().bulk_build({"DATA": ".*?", "GREEDYDATA": ".*"})
+        self.assertEqual(ranks["DATA"], ranks["GREEDYDATA"])
+
     def test_disjoint_overlap_unknown(self):
         self.assertIs(compare("a|b", "b|c"), Relation.OVERLAPPING)
         self.assertIs(compare("[a-z]", "[0-9]"), Relation.DISJOINT)
