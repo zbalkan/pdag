@@ -28,5 +28,26 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(set(complex_rules), {"RULE", "RULE_ALIAS"})
 
 
+    def test_native_named_captures_are_complex(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "test.patterns").write_text(
+                "RAILS (?<[rails][controller][class]>[^#]+)#"
+                "(?<[rails][controller][action]>\\w+)\n"
+                "ALIAS %{RAILS}\n"
+                "NAMED (?<field>a)\n"
+                "PYTHON (?P<field>a)\n"
+                "QUOTED (?'field'a)\n"
+                "LOOKBEHIND (?<=a)b\n"
+                "ESCAPED \\(\\?<field>a\\)\n"
+                "CLASS [(?<field>)]\n", encoding="utf-8"
+            )
+            loader = RuleLoader(directory, False)
+            base, complex_rules = loader.load()
+            self.assertFalse(loader.errors)
+            self.assertEqual(set(base), {"LOOKBEHIND", "ESCAPED", "CLASS"})
+            self.assertEqual(set(complex_rules),
+                             {"RAILS", "ALIAS", "NAMED", "PYTHON", "QUOTED"})
+
+
 if __name__ == "__main__":
     unittest.main()
