@@ -28,3 +28,10 @@ class UnionTests(unittest.TestCase):
     def test_unknown_proof_features(self):
         self.assertIs(compare(r"\v", r"\n"), Relation.UNKNOWN)
         self.assertIs(compare(r"[^\s\S]", ""), Relation.UNKNOWN)
+
+
+    def test_unusual_class_is_not_structurally_proven(self):
+        raw = {"A": "[]a]", "B": "b", "UNION": "(?:%{A}|%{B})"}
+        builder = GrokTypeBuilder(raw)
+        builder.build_registry()
+        self.assertEqual(union_inclusions(builder.expanded_patterns, raw), set())

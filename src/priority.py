@@ -59,6 +59,8 @@ def _branch_is_isolated(source: str) -> bool:
             if char == "]":
                 in_class = False
         elif char == "[":
+            if source[i + 1:i + 2] == "]" or source[i + 1:i + 3] == "^]":
+                return False
             in_class = True
         elif char == "(":
             if source.startswith("(*", i):

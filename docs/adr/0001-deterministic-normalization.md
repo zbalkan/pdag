@@ -22,7 +22,11 @@ An invalid graph or rulebase fails validation. An unsuccessful candidate is dist
 
 ## Consequences and limitations
 
-The first proof fragment covers literal alternatives, simple positive ASCII classes and repetition bounds, plus exact source equivalence and greedy/lazy dot-star equivalence. Unknown motifs are ordered by policy; this is not a qualified general specificity estimator. No claims are made about unsupported flags, arbitrary PCRE2 constructs or contextual prefix-language inclusion.
+The original proof fragment reversed seven of ten reference relationships in the actual 171-pattern registry. A bounded Thompson NFA and product-state comparison now handles a restricted regular fragment: ASCII literals and classes, Unicode word/digit/whitespace predicates under pinned default PCRE2 str options, groups, concatenation, alternation and bounded/unbounded repetition. A pair of outer word boundaries is removed only for a nonnullable word-only language. Construction and product exploration are bounded; unsupported syntax, resource-budget exhaustion, and arbitrary assertions remain UNKNOWN. Exact source equivalence and greedy/lazy dot-star equivalence are recognized separately.
+
+A direct Grok union may establish non-strict inclusion of its constituents when the expanded source is verified and branches are isolated from capture references, global directives, control verbs and unsupported constructs. This is a separate structural policy constraint; it is not automatically classified as strict inclusion. Proven equivalence and strict constraints are preserved. Unknown motifs are ordered by policy, not purported semantic specificity.
+
+The reference dataset now has eight automatic strict-subset proofs and two isolated-union inclusion proofs with concrete PCRE2 strictness witnesses. All ten precedence relationships are correct. This is not a qualified general specificity estimator for arbitrary PCRE2. No claims are made about unsupported flags or contextual prefix-language inclusion.
 
 The existing classifier was changed only after actual full-library compilation exposed native named extraction captures classified as base patterns. Native named-field translation in complex rules remains outstanding.
 
