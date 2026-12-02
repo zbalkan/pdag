@@ -113,9 +113,9 @@ class _Parser:
         if char in "dDwWsS":
             mask = {"d": _DIGIT, "w": _WORD, "s": _SPACE}[char.lower()]
             return _UNIVERSE ^ mask if char.isupper() else mask
-        if char in "tnrfv":
+        if char in "tnrf":
             return _literal({"t": "\t", "n": "\n", "r": "\r",
-                             "f": "\f", "v": "\v"}[char])
+                             "f": "\f"}[char])
         if char in r"\.^$*+?{}[]()|-":
             return _literal(char)
         # Assertions, backreferences, control escapes, Unicode literals and
@@ -150,7 +150,10 @@ class _Parser:
                 result |= start
         if self.take() != "]" or not result:
             raise Unsupported("Empty or invalid class")
-        return _UNIVERSE ^ result if negate else result
+        mask = _UNIVERSE ^ result if negate else result
+        if not mask:
+            raise Unsupported("Empty character language")
+        return mask
 
 
 @dataclass(frozen=True, slots=True)
