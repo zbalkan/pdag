@@ -34,7 +34,6 @@ class Repeat:
 
 
 Language = Repeat | frozenset[str]
-_LITERAL = r"[A-Za-z0-9 _-]"
 _REPEAT = re.compile(
     r"(?P<atom>[A-Za-z0-9 _-]|\[[A-Za-z0-9_-]+\])"
     r"(?P<quant>\*|\+|\?|\{[0-9]{1,5}(?:,[0-9]{0,5})?\})?(?P<lazy>\?)?"
@@ -146,7 +145,7 @@ def _relation(left: Language, right: Language) -> Relation:
 
 def compare(left: str, right: str) -> Relation:
     """Compare validated PCRE2 sources under default full-match semantics."""
-    if left == right:
+    if left == right or (_fallback(left) and _fallback(right)):
         return Relation.EQUIVALENT
     a, b = _language(left), _language(right)
     return Relation.UNKNOWN if a is None or b is None else _relation(a, b)
@@ -184,6 +183,7 @@ class PriorityIndex:
             for representative in members:
                 a, b = languages[name], languages[representative]
                 if (patterns[name] == patterns[representative] or
+                        (_fallback(patterns[name]) and _fallback(patterns[representative])) or
                         (a is not None and b is not None and
                          _relation(a, b) is Relation.EQUIVALENT)):
                     representatives[name] = representative
