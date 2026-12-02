@@ -4,10 +4,28 @@ and classifies patterns into base and complex categories.
 """
 
 import logging
+import re
 import pcre2
 import networkx as nx
 from pathlib import Path
 from typing import Dict, Set, Tuple
+
+
+# Recognize native named field captures without mistaking lookbehind,
+# escaped literals, quoted literals or ordinary character classes for fields.
+_NATIVE_TOKENS = re.compile(
+    r"\\Q.*?(?:\\E|\Z)|\\.|"
+    r"\[\^?\]?(?:\\.|\[:[^]]+:\]|[^\]\\])*\]|"
+    r"\(\?#[^)]*\)|"
+    r"(?P<capture>\(\?(?:P?<[^<>=!\s]+>|'[^'\s]+'))",
+    re.DOTALL,
+)
+
+
+def _has_native_capture(body: str) -> bool:
+    return any(match["capture"] is not None
+               for match in _NATIVE_TOKENS.finditer(body))
+
 
 class RuleLoader:
     """
@@ -148,7 +166,7 @@ class RuleLoader:
         seen.add(name)
 
         # 1. Direct complexity: Does the pattern's own body contain a field capture?
-        if self.field_capture_re.search(body):
+        if self.field_capture_re.search(body) or _has_native_capture(body):
             self._complexity_cache[name] = True
             seen.remove(name)
             return True
