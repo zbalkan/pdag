@@ -82,3 +82,35 @@ class ReferencePatterns(unittest.TestCase):
         self.assertIn("ZEEK_CONN", complex_rules)
         registry = GrokTypeBuilder(base).build_registry()
         self.assertEqual(set(registry), set(base))
+
+    def test_priority_coverage_report(self):
+        loader = RuleLoader(str(ROOT / "patterns"), False)
+        base, _ = loader.load()
+        builder = GrokTypeBuilder(base)
+        builder.build_registry()
+        reversed_builder = GrokTypeBuilder(dict(reversed(list(base.items()))))
+        reversed_builder.build_registry()
+        self.assertEqual(builder.priority_registry, reversed_builder.priority_registry)
+        self.assertEqual(builder.expanded_patterns, reversed_builder.expanded_patterns)
+        cases = [
+            ("POSINT", "NONNEGINT"), ("NONNEGINT", "INT"),
+            ("IPV4", "IP"), ("IPV6", "IP"),
+            ("COMMONMAC", "MAC"), ("CISCOMAC", "MAC"),
+            ("WINDOWSMAC", "MAC"), ("MONTHNUM2", "MONTHNUM"),
+            ("WORD", "NOTSPACE"), ("ZEEK_BOOL", "WORD"),
+        ]
+        counts = {"proven": 0, "unknown": 0, "correct": 0, "reversed": 0, "tied": 0}
+        for narrow, broad in cases:
+            relation = compare(builder.expanded_patterns[narrow],
+                               builder.expanded_patterns[broad])
+            a, b = builder.priority_registry[narrow], builder.priority_registry[broad]
+            result = "correct" if a > b else "reversed" if a < b else "tied"
+            counts[result] += 1
+            if relation is Relation.STRICT_SUBSET:
+                counts["proven"] += 1
+                self.assertGreater(a, b)
+            else:
+                self.assertIs(relation, Relation.UNKNOWN)
+                counts["unknown"] += 1
+            print(f"PRECEDENCE {narrow} > {broad}: {relation.name}, {result} ({a}, {b})")
+        print(f"PRIORITY COVERAGE: {len(base)} base patterns; {counts}")
