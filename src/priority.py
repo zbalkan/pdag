@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from enum import Enum, auto
 from functools import cache
 import heapq
+import re
 
 from regular_relations import compare_regular, compile_regular
 
@@ -30,6 +31,71 @@ def compare(left: str, right: str) -> Relation:
     return Relation[compare_regular(compile_regular(left), compile_regular(right))]
 
 
+_REFERENCE = re.compile(r"%\{([A-Za-z0-9_]+)\}")
+_UNION = re.compile(r"\(\?:%\{[A-Za-z0-9_]+\}(?:\|%\{[A-Za-z0-9_]+\})+\)")
+
+
+def _branch_is_isolated(source: str) -> bool:
+    """Whitelist features whose meaning is unchanged by a noncapturing union.
+
+    Reject cross-branch capture references, global directives, inline flags,
+    control verbs, recursion, conditionals, callouts and unfamiliar escapes.
+    Assertions inside an isolated branch observe the same complete subject.
+    """
+    i = 0
+    in_class = False
+    while i < len(source):
+        char = source[i]
+        if char == "\\":
+            i += 1
+            if i == len(source):
+                return False
+            escape = source[i]
+            if escape.isalnum() and escape not in "dDwWsSbBhnrtfvHaAe":
+                return False
+        elif in_class:
+            if char == "[":
+                return False
+            if char == "]":
+                in_class = False
+        elif char == "[":
+            in_class = True
+        elif char == "(":
+            if source.startswith("(*", i):
+                return False
+            if source.startswith("(?", i) and not any(
+                source.startswith(prefix, i)
+                for prefix in ("(?:", "(?=", "(?!", "(?<=", "(?<!", "(?>")
+            ):
+                return False
+        i += 1
+    return not in_class
+
+
+def union_inclusions(expanded: Mapping[str, str],
+                     raw: Mapping[str, str]) -> set[tuple[str, str]]:
+    """Prove non-strict inclusion of direct Grok union constituents.
+
+    This does not assert strictness. Expansion and branch isolation must both
+    be verified. An equivalent but unproved constituent may still receive a
+    policy preference over its union.
+    """
+    result = set()
+    for name, source in raw.items():
+        if not _UNION.fullmatch(source) or name not in expanded:
+            continue
+        members = _REFERENCE.findall(source)
+        if any(member not in expanded for member in members):
+            continue
+        sources = [expanded[member] for member in members]
+        if expanded[name] != "(?:" + "|".join(f"(?:{s})" for s in sources) + ")":
+            continue
+        if not all(_branch_is_isolated(s) for s in sources):
+            continue
+        result.update((member, name) for member in members if member != name)
+    return result
+
+
 class PriorityIndex:
     """Verified inclusion constraints precede deterministic policy preferences.
 
@@ -40,7 +106,8 @@ class PriorityIndex:
     """
 
     def bulk_build(self, patterns: Mapping[str, str],
-                   overrides: Mapping[str, int] | None = None) -> dict[str, int]:
+                   overrides: Mapping[str, int] | None = None, *,
+                   raw_patterns: Mapping[str, str] | None = None) -> dict[str, int]:
         overrides = dict(overrides or {})
         if overrides.keys() - patterns.keys():
             raise ValueError("Priority override refers to an unknown motif")
@@ -83,6 +150,32 @@ class PriorityIndex:
                     continue
                 successors[first].add(second)
                 indegree[second] += 1
+
+
+        # Non-strict inclusion is a structural policy preference, not a
+        # strict-language proof. Never introduce a cycle into the strict order.
+        def reachable(source: str, destination: str) -> bool:
+            pending = [source]
+            visited = set()
+            while pending:
+                current = pending.pop()
+                if current == destination:
+                    return True
+                if current not in visited:
+                    visited.add(current)
+                    pending.extend(successors[current])
+            return False
+
+        for child, union in sorted(union_inclusions(patterns, raw_patterns or {})):
+            first, second = representatives[child], representatives[union]
+            if first == second or second in successors[first]:
+                continue
+            if relation(child, union) is Relation.STRICT_SUPERSET:
+                raise ValueError("Union inclusion contradicts the language proof")
+            if reachable(second, first):
+                continue
+            successors[first].add(second)
+            indegree[second] += 1
 
         def key(name: str) -> tuple[int, bool, str]:
             values = {overrides[member] for member in members[name] if member in overrides}

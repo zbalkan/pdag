@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 
 from grok_type_builder import GrokTypeBuilder
-from priority import Relation, compare
+from priority import Relation, compare, union_inclusions
 from rule_loader import RuleLoader
 
 
@@ -99,7 +99,9 @@ class ReferencePatterns(unittest.TestCase):
             ("WINDOWSMAC", "MAC"), ("MONTHNUM2", "MONTHNUM"),
             ("WORD", "NOTSPACE"), ("ZEEK_BOOL", "WORD"),
         ]
-        counts = {"proven": 0, "unknown": 0, "correct": 0, "reversed": 0, "tied": 0}
+        counts = {"proven": 0, "structural_inclusion": 0, "unknown": 0,
+                  "correct": 0, "reversed": 0, "tied": 0}
+        unions = union_inclusions(builder.expanded_patterns, base)
         for narrow, broad in cases:
             relation = compare(builder.expanded_patterns[narrow],
                                builder.expanded_patterns[broad])
@@ -108,6 +110,9 @@ class ReferencePatterns(unittest.TestCase):
             counts[result] += 1
             if relation is Relation.STRICT_SUBSET:
                 counts["proven"] += 1
+                self.assertGreater(a, b)
+            elif (narrow, broad) in unions:
+                counts["structural_inclusion"] += 1
                 self.assertGreater(a, b)
             else:
                 self.assertIs(relation, Relation.UNKNOWN)

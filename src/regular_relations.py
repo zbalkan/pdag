@@ -6,7 +6,7 @@ alphabet and abstains when a state budget is exhausted. No runtime PDAG code
 depends on this module.
 """
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 
 
@@ -156,29 +156,61 @@ class _Parser:
         return mask
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class Automaton:
     start: int
     end: int
     edges: tuple[tuple[tuple[int, int], ...], ...]
     masks: frozenset[int]
+    closures: tuple[int, ...] = field(init=False)
+    symbols: tuple[int, ...] = field(init=False)
+    _steps: dict[tuple[int, int], int] = field(default_factory=dict, repr=False)
 
-    def closure(self, states: frozenset[int]) -> frozenset[int]:
-        reached = set(states)
-        pending = list(states)
+    def __post_init__(self):
+        closures = []
+        for state in range(len(self.edges)):
+            reached = 1 << state
+            pending = [state]
+            while pending:
+                current = pending.pop()
+                for mask, target in self.edges[current]:
+                    bit = 1 << target
+                    if mask == 0 and not reached & bit:
+                        reached |= bit
+                        pending.append(target)
+            closures.append(reached)
+        self.closures = tuple(closures)
+
+        # Canonicalize symbols for this automaton so pair-specific alphabet
+        # partitions can share a bounded transition cache during a registry build.
+        masks = tuple(sorted(self.masks))
+        representatives = {}
+        symbols = []
+        for index in range(132):
+            symbol = 1 << index
+            signature = tuple(bool(mask & symbol) for mask in masks)
+            symbols.append(representatives.setdefault(signature, symbol))
+        self.symbols = tuple(symbols)
+
+    def advance(self, states: int, symbol: int) -> int:
+        if not states:
+            return 0
+        symbol = self.symbols[symbol.bit_length() - 1]
+        key = (states, symbol)
+        cached = self._steps.get(key)
+        if cached is not None:
+            return cached
+        result = 0
+        pending = states
         while pending:
-            state = pending.pop()
-            for mask, target in self.edges[state]:
-                if mask == 0 and target not in reached:
-                    reached.add(target)
-                    pending.append(target)
-        return frozenset(reached)
-
-    def advance(self, states: frozenset[int], symbol: int) -> frozenset[int]:
-        return self.closure(frozenset(
-            target for state in states for mask, target in self.edges[state]
-            if mask & symbol
-        ))
+            bit = pending & -pending
+            pending ^= bit
+            for mask, target in self.edges[bit.bit_length() - 1]:
+                if mask & symbol:
+                    result |= self.closures[target]
+        if len(self._steps) < 4096:
+            self._steps[key] = result
+        return result
 
 
 class _Builder:
@@ -253,7 +285,7 @@ def compile_regular(source: str) -> Automaton | None:
         start, end = builder.fragment(expr)
         automaton = Automaton(start, end, tuple(map(tuple, builder.edges)),
                               frozenset(builder.masks))
-        if boundaries and (end in automaton.closure(frozenset((start,))) or
+        if boundaries and (automaton.closures[start] & (1 << end) or
                            any(mask & ~_WORD for mask in automaton.masks)):
             return None
         return automaton
@@ -281,14 +313,13 @@ def compare_regular(left: Automaton | None, right: Automaton | None) -> str:
     if left is None or right is None:
         return "UNKNOWN"
     symbols = _alphabet(left, right)
-    initial = (left.closure(frozenset((left.start,))),
-               right.closure(frozenset((right.start,))))
+    initial = (left.closures[left.start], right.closures[right.start])
     pending = deque((initial,))
     visited = {initial}
     only_left = only_right = common = False
     while pending:
         a, b = pending.popleft()
-        accept_a, accept_b = left.end in a, right.end in b
+        accept_a, accept_b = bool(a & (1 << left.end)), bool(b & (1 << right.end))
         only_left |= accept_a and not accept_b
         only_right |= accept_b and not accept_a
         common |= accept_a and accept_b

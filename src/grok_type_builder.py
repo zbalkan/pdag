@@ -61,7 +61,8 @@ class GrokTypeBuilder:
                     compiled[name] = pcre2.compile(source)
                 except pcre2.PatternError as exc:
                     raise ValueError(f"Invalid regex in base pattern {name}: {exc}") from exc
-            ranks = PriorityIndex().bulk_build(resolved, overrides)
+            ranks = PriorityIndex().bulk_build(resolved, overrides,
+                                               raw_patterns=self.patterns_raw)
         except ValueError as exc:
             self.errors.append(str(exc))
             raise
