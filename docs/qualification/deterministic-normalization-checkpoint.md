@@ -81,6 +81,14 @@ Use the following cases as mandatory differential regressions; the expected beha
 
 JIT size measures generated code, not language inclusion: captures can increase code size without changing accepted strings, and alternation can increase code size while broadening a language. Retain JIT-only and weighted metadata as experimental controls. Do not record unarchived native experiment measurements as reproduced qualification evidence.
 
+## P01 — Complete-rule reference normalizer
+
+The test-only reference in `tests/reference_normalizer.py` compiles independently expanded whole PCRE2 expressions with explicit capture-to-field mappings. It deliberately does not use the Grok compiler, graph builder, graph traversal or priority index. The conversion policy is shared with the existing matcher; nested extraction and conflict checking are independently implemented. The fixtures are manually expanded examples of the supported Grok subset, rather than outputs from the production compiler. P02 must compare its expansion against independent reference fixtures.
+
+The oracle distinguishes ordinary first textual full matches from first extraction-valid full matches. The latter uses a terminal callout after a noncapturing wrapper and explicit end-of-subject assertion; a rejected record causes PCRE2 to continue backtracking. The tests exercise greedy/lazy consumption, adjacent fields, Unicode, optional/empty captures, conversion rejection, conflicting values and shapes, and top-level alternatives. All applicable rule results may be enumerated without selecting an inter-rule winner. Existing explicit callouts, verbs/directives, recursion/subroutines, match-start reset and duplicate-name mode are conservatively excluded from the instrumented subset; this is not general PCRE2 instrumentation. NOOPT and callout overhead are reference-only, not production performance claims.
+
+Status: implementation and regression fixtures added; cross-platform execution pending. The production compiler and integration remain outstanding.
+
 ## Pending gates
 
 | Gate | Required work | Exit evidence |
