@@ -87,7 +87,17 @@ The test-only reference in `tests/reference_normalizer.py` compiles independentl
 
 The oracle distinguishes ordinary first textual full matches from first extraction-valid full matches. The latter uses a terminal callout after a noncapturing wrapper and explicit end-of-subject assertion; a rejected record causes PCRE2 to continue backtracking. The tests exercise greedy/lazy consumption, adjacent fields, Unicode, optional/empty captures, conversion rejection, conflicting values and shapes, and top-level alternatives. All applicable rule results may be enumerated without selecting an inter-rule winner. Existing explicit callouts, verbs/directives, recursion/subroutines, match-start reset and duplicate-name mode are conservatively excluded from the instrumented subset; this is not general PCRE2 instrumentation. NOOPT and callout overhead are reference-only, not production performance claims.
 
-Status: implementation and regression fixtures added; cross-platform execution pending. The production compiler and integration remain outstanding.
+Status: implemented and passed cross-platform qualification in [run 47052365225](https://github.com/zbalkan/pdag/actions/runs/47052365225). The production compiler and integration remain outstanding.
+
+## P02 — Whole-rule Grok compiler
+
+Added `src/grok_rule_compiler.py` consuming the existing base/complex classifier outputs. It expands named and unnamed references into grouped PCRE2 source, allocates unique capture identifiers per occurrence, and translates native named captures (including ECS bracket paths) into explicit extraction metadata. Dotted bare fields remain literal field names; bracket paths are nested. The compiler preserves surrounding regex syntax, whitespace, alternation, assertions, quantifiers, atomic groups and supported inline flags. Regex lexical islands (escaped characters, character classes, quoted literals and comments) are not interpreted as Grok references. Repeated captures retain PCRE2's last participating capture semantics; repeated assignments remain subject to Q05.
+
+The supported subset excludes capture references/subroutine calls, branch-reset and conditional groups, explicit callouts, directives/control verbs, match-start reset, extended/duplicate-name modes and other unrecognized group constructs. This is a conservative compilation boundary, not a claim of full Logstash compatibility. Malformed references, unsupported conversions, cycles and invalid PCRE2 compilation raise a rule-specific error. Temporary depth and expanded-source guards bound recursion and per-fragment output; the general rulebase/resource contract remains P07.
+
+Independent reference expressions test literal preservation, nested aliases, greedy/lazy captures, assertions, native names, duplicate assignments, alternation and extraction-sensitive candidates. Representative existing Zeek and Rails rules and selected real Zeek sample records are covered. Full corpus compatibility remains P08. No production graph integration or retry algorithm has changed.
+
+Status: implementation and tests added; cross-platform execution pending.
 
 ## Pending gates
 
