@@ -103,7 +103,11 @@ Status: passed cross-platform qualification in [run 47055575932](https://github.
 
 Added a deterministic literal trie over compiled rules with terminal composite suffixes. Only unconditional ASCII literal prefixes are extracted; alternation and start-offset assertions conservatively disable splitting. Quantified atoms stay in the suffix. Captures, variable-width motifs and dependent expressions remain intact. Distinct terminal matchers retain their capture metadata. Zero edge priorities are placeholders pending P04, not a qualified inter-rule policy. Differential tests use independent first textual matches; extraction-sensitive retries remain P06. Character-wise trie construction is a correctness baseline; compression or finer motif splitting requires evidence of value.
 
-Status: implementation and tests added; cross-platform execution pending.
+Status: passed cross-platform qualification in [run 47109437496](https://github.com/zbalkan/pdag/actions/runs/47109437496).
+
+## P04 — Local composite precedence
+
+Sibling edges are ranked by the existing PriorityIndex over the union of complete-rule textual languages reachable through each edge. At a shared literal prefix these languages are comparable without assuming independent suffix context. Named captures are projected only within a conservative lexical subset; no equivalence of extraction is inferred. Unsupported unions remain UNKNOWN. Distinct edges are retained even for equal textual languages. Local administrative overrides identify (prefix, edge kind, edge value); strict inclusion cannot be reversed. Canonical literal-before-terminal and rule-name keys resolve policy ties. Ranks are local and reproducible for a fixed rule set; adding unrelated branches may change ranks or relative order of incomparable classes. No global rule precedence is claimed. Tests cover strict inclusion, equivalent extraction-distinct edges, union branches, overrides, and insertion-order independence. Corpus proof coverage, initialization cost and memory measurements remain outstanding; P04 is not fully qualified.
 
 ## Pending gates
 

@@ -1,12 +1,14 @@
 """Conservative literal-prefix sharing; dependent regex suffixes stay intact.
 
-This construction does not establish inter-rule precedence (P04) or
-extraction-sensitive backtracking (P06).
+Precedence is local to sibling branches. Extraction-sensitive backtracking
+remains P06.
 """
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 import re
 
 from grok_rule_compiler import CompiledRule
+from priority import PriorityIndex
+from regular_relations import compile_regular
 from normalization_graph import Edge, GraphBuilder, NormalizationGraph, literal_matcher
 from regex_transition import terminal_regex_matcher
 
@@ -28,15 +30,56 @@ def split_prefix(rule: CompiledRule) -> tuple[str, str]:
     return source[:end], source[end:]
 
 
-def build_prefix_graph(rules: Iterable[CompiledRule]) -> NormalizationGraph:
-    """Build a deterministic literal trie with intact terminal composites.
+def _proof_source(source: str) -> str:
+    """Project named captures only in a conservative lexical subset.
 
-    The zero priorities are construction placeholders, not a preferred-rule
-    policy. Each terminal composite retains its own capture metadata.
+    The proof concerns textual acceptance, not extraction equivalence.
+    Escapes and classes containing parentheses disable this projection.
+    """
+    if "\\" in source or re.search(r"\[[^\]]*[()]", source):
+        return source
+    return re.sub(r"\(\?<g[0-9]+>", "(?:", source)
+
+
+def _branch_source(rules: list[CompiledRule], key: str) -> str:
+    sources = sorted({_proof_source(rule.source) for rule in rules})
+    if len(sources) == 1:
+        return sources[0]
+    # Only union independently supported expressions. Unsupported branches
+    # are represented by a distinct opaque token outside the proof grammar.
+    # This token is never passed to PCRE2 or used as a runtime matcher.
+    size = sum(len(source) + 5 for source in sources)
+    if size <= 4096 and all(compile_regular(source) is not None
+                            for source in sources):
+        return "(?:" + "|".join(f"(?:{source})" for source in sources) + ")"
+    return "(?!)#opaque:" + key
+
+
+def build_prefix_graph(
+    rules: Iterable[CompiledRule],
+    overrides: Mapping[tuple[str, str, str], int] | None = None,
+) -> NormalizationGraph:
+    """Rank sibling branches using complete-rule textual languages.
+
+    Overrides identify (literal prefix, edge kind, edge value). Literal
+    edges use their character; terminal edges use the compiled rule name.
+    Ranks are local, not global scores. Equivalent languages retain
+    separate edges and capture metadata. Names break policy ties only.
     """
     builder = GraphBuilder()
     prefixes: dict[tuple[int, str], int] = {}
+    pending: dict[int, dict[tuple[str, str], tuple[Edge, list[CompiledRule]]]] = {}
+    paths = {0: ""}
     seen: set[str] = set()
+    preferences = dict(overrides or {})
+    if any(type(value) is not int for value in preferences.values()):
+        raise ValueError("Priority overrides must be integers")
+
+    def record(node: int, edge: Edge, rule: CompiledRule) -> None:
+        siblings = pending.setdefault(node, {})
+        _, members = siblings.setdefault(edge.order_key, (edge, []))
+        members.append(rule)
+
     for rule in sorted(rules, key=lambda rule: rule.name):
         if rule.name in seen:
             raise ValueError(f"Duplicate compiled rule: {rule.name}")
@@ -47,11 +90,36 @@ def build_prefix_graph(rules: Iterable[CompiledRule]) -> NormalizationGraph:
             key = (node, char)
             if key not in prefixes:
                 target = builder.add_node()
-                builder.add_edge(node, Edge(target, 0, ("literal", char),
-                                            literal_matcher(char)))
                 prefixes[key] = target
-            node = prefixes[key]
+                paths[target] = paths[node] + char
+            target = prefixes[key]
+            record(node, Edge(target, 0, ("literal", char),
+                              literal_matcher(char)), rule)
+            node = target
         target = builder.add_node(accepting=True)
-        builder.add_edge(node, Edge(target, 0, ("terminal", rule.name),
-                                    terminal_regex_matcher(suffix, rule.captures)))
+        record(node, Edge(target, 0, ("terminal", rule.name),
+                          terminal_regex_matcher(suffix, rule.captures)), rule)
+
+    for node, siblings in pending.items():
+        local = {}
+        patterns = {}
+        # Ordinal keys preserve the canonical literal-before-terminal tie
+        # policy, independent of rule insertion order.
+        ordered = sorted(siblings)
+        for i, key in enumerate(ordered):
+            name = f"{i:012d}"
+            _, members = siblings[key]
+            preference = (paths[node], *key)
+            if preference in preferences:
+                local[name] = preferences.pop(preference)
+            if len(ordered) > 1:
+                patterns[name] = _branch_source(members, name)
+        ranks = (PriorityIndex().bulk_build(patterns, local)
+                 if len(ordered) > 1 else {"000000000000": 1})
+        for i, key in enumerate(ordered):
+            edge, _ = siblings[key]
+            builder.add_edge(node, Edge(edge.target, ranks[f"{i:012d}"],
+                                        edge.order_key, edge.matcher))
+    if preferences:
+        raise ValueError("Priority override refers to an unknown transition")
     return builder.freeze()
