@@ -3,7 +3,7 @@ import itertools
 import unittest
 
 from grok_rule_compiler import GrokRuleCompiler
-from transition_builder import build_prefix_graph
+from transition_builder import build_prefix_graph, _proof_source, _branch_source
 
 
 class CompositePriorityTests(unittest.TestCase):
@@ -50,3 +50,21 @@ class CompositePriorityTests(unittest.TestCase):
             rules, {("x", "terminal", "B"): 1}).normalize("xa"), {"b": "a"})
         with self.assertRaises(ValueError):
             build_prefix_graph(rules, {("x", "terminal", "missing"): 1})
+
+    def test_projection_lexical_boundaries(self):
+        for source, expected in [
+            ("(?<g0>[ab])", "(?:[ab])"),
+            ("[](?<g0>](?<g1>a)", "[](?<g0>](?:a)"),
+            ("[[:alpha:](?<g0>](?<g1>a)", "[[:alpha:](?<g0>](?:a)"),
+            ("(?#(?<g0>)a", "(?#(?<g0>)a"),
+            (r"\Q(?<g0>\E", r"\Q(?<g0>\E"),
+        ]:
+            with self.subTest(source=source):
+                self.assertEqual(_proof_source(source), expected)
+
+    def test_contextual_boundary_proof_abstention(self):
+        # Outer-boundary removal cannot be assumed for top-level alternation.
+        rules = self.rules({"A": r"\ba|b\b", "B": r"\bc\b"})
+        self.assertNotEqual(_branch_source([rules[0]], "a"),
+                            _branch_source([rules[1]], "b"))
+        self.assertTrue(_branch_source([rules[0]], "a").startswith("(?!)#opaque:"))

@@ -109,6 +109,10 @@ Status: passed cross-platform qualification in [run 47109437496](https://github.
 
 Sibling edges are ranked by the existing PriorityIndex over the union of complete-rule textual languages reachable through each edge. At a shared literal prefix these languages are comparable without assuming independent suffix context. Named captures are projected only within a conservative lexical subset; no equivalence of extraction is inferred. Unsupported unions remain UNKNOWN. Distinct edges are retained even for equal textual languages. Local administrative overrides identify (prefix, edge kind, edge value); strict inclusion cannot be reversed. Canonical literal-before-terminal and rule-name keys resolve policy ties. Ranks are local and reproducible for a fixed rule set; adding unrelated branches may change ranks or relative order of incomparable classes. No global rule precedence is claimed. Tests cover strict inclusion, equivalent extraction-distinct edges, union branches, overrides, and insertion-order independence. Corpus proof coverage, initialization cost and memory measurements remain outstanding; P04 is not fully qualified.
 
+### P04 follow-up qualification
+
+Initial regression CI passed in [run 47115923052](https://github.com/zbalkan/pdag/actions/runs/47115923052). Capture projection now copies complete character classes and abstains around comments/escapes. Composite proofs conservatively abstain from outer word-boundary stripping, which is not generally justified for alternation. Added lexical regressions and a Linux corpus experiment comparing canonical order against inclusion order, reporting compile rejections, actual proof calls, changed adjacencies, three initialization samples and Python allocation peaks. Native memory and normalization throughput are not measured here. Results pending; no claim of practical superiority.
+
 ## Pending gates
 
 | Gate | Required work | Exit evidence |

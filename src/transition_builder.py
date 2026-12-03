@@ -6,7 +6,7 @@ remains P06.
 from collections.abc import Iterable, Mapping
 import re
 
-from grok_rule_compiler import CompiledRule
+from grok_rule_compiler import CompiledRule, _class_end
 from priority import PriorityIndex
 from regular_relations import compile_regular
 from normalization_graph import Edge, GraphBuilder, NormalizationGraph, literal_matcher
@@ -34,22 +34,41 @@ def _proof_source(source: str) -> str:
     """Project named captures only in a conservative lexical subset.
 
     The proof concerns textual acceptance, not extraction equivalence.
-    Escapes and classes containing parentheses disable this projection.
+    Escapes and comments disable projection; character classes are copied intact.
     """
-    if "\\" in source or re.search(r"\[[^\]]*[()]", source):
+    if "\\" in source or "(?#" in source:
         return source
-    return re.sub(r"\(\?<g[0-9]+>", "(?:", source)
+    parts = []
+    i = 0
+    while i < len(source):
+        if source[i] == "[":
+            end = _class_end(source, i)
+            parts.append(source[i:end])
+            i = end
+            continue
+        capture = re.match(r"\(\?<g[0-9]+>", source[i:]) if source[i] == "(" else None
+        if capture:
+            parts.append("(?:")
+            i += capture.end()
+        else:
+            parts.append(source[i])
+            i += 1
+    return "".join(parts)
 
 
 def _branch_source(rules: list[CompiledRule], key: str) -> str:
     sources = sorted({_proof_source(rule.source) for rule in rules})
     if len(sources) == 1:
-        return sources[0]
+        source = sources[0]
+        if source.startswith(r"\b") and source.endswith(r"\b"):
+            return "(?!)#opaque:" + key
+        return source
     # Only union independently supported expressions. Unsupported branches
     # are represented by a distinct opaque token outside the proof grammar.
     # This token is never passed to PCRE2 or used as a runtime matcher.
     size = sum(len(source) + 5 for source in sources)
-    if size <= 4096 and all(compile_regular(source) is not None
+    if size <= 4096 and all(not (source.startswith(r"\b") and source.endswith(r"\b"))
+                            and compile_regular(source) is not None
                             for source in sources):
         return "(?:" + "|".join(f"(?:{source})" for source in sources) + ")"
     return "(?!)#opaque:" + key
