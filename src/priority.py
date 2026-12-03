@@ -120,11 +120,16 @@ class PriorityIndex:
         automata = {name: compile_regular(patterns[name]) for name in names}
 
         @cache
+        def proven_relation(left: str, right: str) -> Relation:
+            return Relation[compare_regular(automata[left], automata[right])]
+
         def relation(left: str, right: str) -> Relation:
             if (patterns[left] == patterns[right] or
                     (_fallback(patterns[left]) and _fallback(patterns[right]))):
                 return Relation.EQUIVALENT
-            return Relation[compare_regular(automata[left], automata[right])]
+            if automata[left] is None or automata[right] is None:
+                return Relation.UNKNOWN
+            return proven_relation(left, right)
 
         representatives: dict[str, str] = {}
         members: dict[str, list[str]] = {}

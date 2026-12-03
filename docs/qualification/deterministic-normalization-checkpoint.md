@@ -113,6 +113,14 @@ Sibling edges are ranked by the existing PriorityIndex over the union of complet
 
 Initial regression CI passed in [run 47115923052](https://github.com/zbalkan/pdag/actions/runs/47115923052). Capture projection now copies complete character classes and abstains around comments/escapes. Composite proofs conservatively abstain from outer word-boundary stripping, which is not generally justified for alternation. Added lexical regressions and a Linux corpus experiment comparing canonical order against inclusion order, reporting compile rejections, actual proof calls, changed adjacencies, three initialization samples and Python allocation peaks. Native memory and normalization throughput are not measured here. Results pending; no claim of practical superiority.
 
+### P04 corpus evidence and follow-up
+
+Run [47116553448](https://github.com/zbalkan/pdag/actions/runs/47116553448): 71 tests passed on each of three platforms. Of 191 complex rules, 189 compiled. Graph: 519 nodes, 518 edges, 7 branching nodes; one adjacency changed. Instrumented comparison calls: 16,339 UNKNOWN and 2 DISJOINT, no strict inclusion. Canonical median 49.27 ms, inclusion median 64.70 ms; peak Python allocations 785,241 vs 2,478,191 bytes. Not native memory or throughput evidence.
+
+Both HTTPD rejections stem from the upstream ECS pattern's trailing question mark inside the field annotation. Upstream [definition](https://github.com/logstash-plugins/logstash-patterns-core/blob/main/patterns/ecs-v1/httpd) and [specification tests](https://github.com/logstash-plugins/logstash-patterns-core/blob/main/spec/patterns/httpd_spec.rb) support the ordinary nested code field. Corrected the local pattern only; the enclosing proxy clause is already optional. Added full-rule extraction regressions.
+
+Avoid caching comparisons where either automaton is absent; identical-source and fallback equivalence checks remain unchanged. This is a semantics-preserving optimization of the existing priority index, not a change to Q02/Q03. Added instrumentation for grammar acceptance and exact changed adjacency order. The new comparison-call count excludes unsupported short circuits and therefore is not directly comparable as a coverage percentage with the earlier run. Base motif ranks alone do not prove inclusion of arbitrary composites. No new heuristic scoring adopted. Qualification pending.
+
 ## Pending gates
 
 | Gate | Required work | Exit evidence |

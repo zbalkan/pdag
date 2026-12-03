@@ -59,20 +59,36 @@ def main():
         baseline, first = measure("canonical")
     ranked, second = measure("inclusion")
     relations = Counter()
+    grammar = Counter()
+    original_compile = priority.compile_regular
+    def classify(source):
+        result = original_compile(source)
+        grammar["supported" if result is not None else "unsupported"] += 1
+        return result
     original = priority.compare_regular
     def count(left, right):
         result = original(left, right)
         relations[result] += 1
         return result
-    with patch.object(priority, "compare_regular", count):
+    with patch.object(priority, "compare_regular", count), patch.object(priority, "compile_regular", classify):
         build_prefix_graph(rules)
-    changed = sum(tuple(e.order_key for e in a.edges) !=
-                  tuple(e.order_key for e in b.edges)
-                  for a, b in zip(first.nodes, second.nodes))
+    changes = []
+    prefixes = {0: ""}
+    for i, node in enumerate(first.nodes):
+        for edge in node.edges:
+            if edge.order_key[0] == "literal":
+                prefixes[edge.target] = prefixes[i] + edge.order_key[1]
+    for i, (a, b) in enumerate(zip(first.nodes, second.nodes)):
+        before = [e.order_key for e in a.edges]
+        after = [e.order_key for e in b.edges]
+        if before != after:
+            changes.append({"prefix": prefixes.get(i), "before": before,
+                            "after": after,
+                            "ranked_priorities": [(e.order_key, e.priority) for e in b.edges]})
     print("P04_CORPUS " + json.dumps({
         "complex_rules": len(complex_rules), "compiled": len(rules),
         "rejected": rejected, "baseline": baseline, "ranked": ranked,
-        "proof_calls": dict(relations), "changed_adjacencies": changed,
+        "proof_calls": dict(relations), "grammar_builds": dict(grammar), "changed_adjacencies": len(changes), "changes": changes,
         "branching_nodes": sum(len(n.edges) > 1 for n in second.nodes),
     }, sort_keys=True))
 

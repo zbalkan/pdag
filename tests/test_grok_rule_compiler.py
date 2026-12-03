@@ -149,3 +149,26 @@ class GrokCompilerTests(unittest.TestCase):
             self.assertEqual(record["source"]["port"], int(text.split("\t")[3]))
             self.assertEqual(record["destination"]["ip"], text.split("\t")[4])
             self.assertEqual(record["destination"]["port"], int(text.split("\t")[5]))
+
+    def test_httpd_proxy_code_field(self):
+        loader = RuleLoader(str(ROOT / "patterns"), False)
+        base, complex_rules = loader.load()
+        self.assertFalse(loader.errors)
+        compiler = GrokRuleCompiler(base, complex_rules)
+        for name in ("HTTPD24_ERRORLOG", "HTTPD_ERRORLOG"):
+            compiled = compiler.compile_rule(name)
+            for suffix, proxy in [
+                (" (70008)Partial results: AH01075: failed", True),
+                (" AH01075: failed", False),
+            ]:
+                subject = "[Mon Aug 31 09:30:48.958285 2015] [proxy_fcgi:error] [pid 28787]" + suffix
+                record = first_record(compiled, subject)
+                self.assertIsNotNone(record, name)
+                error = record["apache"]["error"]
+                if proxy:
+                    self.assertEqual(error["proxy"]["error"]["code"], "70008")
+                    self.assertEqual(error["proxy"]["error"]["message"], "Partial results")
+                else:
+                    self.assertNotIn("proxy", error)
+        with self.assertRaises(ValueError):
+            GrokRuleCompiler({"A": "a"}, {"R": "%{A:[field]?}"}).compile_rule("R")
