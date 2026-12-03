@@ -28,13 +28,74 @@ The two structural relationships are IPV4 ⊆ IP and IPV6 ⊆ IP; the independen
 
 The latest recorded component suite passed 42 tests on Linux, Windows and macOS. The Linux suite duration changed from 33.123 s (unoptimized bounded analysis) to 6.106 s (bitset exploration and transition caching). macOS and Windows suite durations were 3.831 s and 5.619 s. These are CI suite durations, not isolated or controlled initialization benchmarks.
 
+## Source review (2026-12-03)
+
+Reviewed development baseline [e3b5f512](https://github.com/zbalkan/pdag/tree/e3b5f5125bddea9789a31bf741733d15cb1ad148) against the liblognorm v2 walker [8b92d01d](https://github.com/rsyslog/liblognorm/tree/8b92d01d5bcc7ca742382bc6c8f2d68462956af5). The architectural decisions are supported by the reference source, but the active legacy runtime fails the intended normalization contract. The replacement components remain unintegrated. The following findings are static source observations, not newly executed regression results.
+
+| ID | Severity | Finding and evidence | Disposition |
+| --- | --- | --- | --- |
+| F01 | Critical | [Legacy rule tokenizer](../../src/pdag.py) extracts Grok references only and discards surrounding literals/operators. | Replace with semantics-preserving compiler. |
+| F02 | High | Legacy regex parser silently skips whitespace. | Preserve explicit rule whitespace. |
+| F03 | Critical | Legacy path cache keys on parent and field name, not matcher identity; distinct motifs assigning the same field can merge incorrectly. | Share only semantically identical transitions. |
+| F04 | High | Legacy regex parser slices subject at offset. | Match original subject with offset. |
+| F05 | High | Legacy builder rejects unnamed references. | Support non-extracting motifs. |
+| F06 | High | Legacy traversal accepts terminal nodes only when childless. | Explicit full-consumption acceptance. |
+| F07 | High | Legacy recursion tests result truthiness, rejecting empty successful records. | Distinguish empty record from None. |
+| F08 | High | [Public runtime](../../src/grok_lognorm.py) builds registry but does not pass its ranks to legacy PDAG. | Integrate replacement graph and priority registry. |
+| F09 | Medium | Legacy finalized attribute does not enforce immutability. | Use frozen adjacency. |
+| F10 | High | Legacy matchers return one endpoint, missing valid continuations. | Conservative composition and qualified continuation handling. |
+| F11 | High | [Loader](../../src/rule_loader.py) overwrites duplicate definitions with a warning and does not sort file enumeration. | Define deterministic duplicate policy and test it. |
+| F12 | Medium | Loader strips trailing whitespace from definitions. | Preserve significant pattern text. |
+| F13 | High | Missing references can survive loader validation. | Reject invalid references before runtime construction. |
+| F14 | Medium | Reference expansion in [type builder](../../src/grok_type_builder.py) has no explicit size/depth budget. | Bound expansion and report failure. |
+| F15 | Medium | [Replacement graph](../../src/normalization_graph.py) concatenates assignment tuples on each step. | Keep baseline; profile before changing. |
+| F16 | High | Base motif ranks do not establish composite-transition precedence. | Specify and test local precedence for compiled transitions. |
+| F17 | High | [Terminal composite matcher](../../src/regex_transition.py) returns one capture assignment and rejects failed conversion without retry. | Qualify capture retries after conversion or assignment conflicts. |
+| F18 | Medium | [PriorityIndex](../../src/priority.py) total ordering may change the relative rank of existing incomparable motifs when registry membership changes. | Specify stability contract and test. |
+| F19 | High | Replacement graph does not enforce a traversal/endpoint budget. | Establish resource and public error contracts. |
+| F20 | Medium | Standalone language relations are not contextual transition equivalence. | Do not merge based on language proofs; test assertions and offsets. |
+| F21 | Medium | Loader enumerates all simple cycles although one cycle diagnostic suffices; detection exceptions become warnings. | Use linear-time cycle detection, fail closed. |
+
+The replacement graph already implements immutable adjacency, parallel edges, canonical tie keys, cycle detection, iterative DFS, multiple candidate endpoints, transactional assignments and explicit acceptance. It does not yet implement automatic prefix sharing or compile Grok rules. Existing tests qualify these primitives separately.
+
+### Algorithmic bounds and counterexamples
+
+For a prefix trie with T transition occurrences and hash-based construction, expected insertion work is O(T), excluding variable-length key hashing, expansion and regex compilation. Adjacency sorting costs the sum of d(v) log d(v) over nodes, where d(v) is outgoing degree. Validation is O(V+E); graph storage is O(V+E), excluding compiled matchers. Acyclicity bounds graph depth but does not bound the number of endpoint choices. General DAGs with reconvergence can have exponentially many paths. A prefix trie has at most the represented rule paths, but endpoint backtracking can revisit transitions at different offsets. PCRE2 work is a separate cost.
+
+With one assignment per transition on a path of length k, immutable tuple concatenation copies k(k+1)/2 references. This is an analytical bound, not a measured bottleneck. Retain it until profiling justifies a journal.
+
+The proof engine uses bounded Thompson NFAs and product-state exploration, with source length 4096, NFA states 512, repetition 32, nesting depth 32 and product states 2048 as current limits. Pairwise registry analysis can examine n(n-1)/2 pairs (14,535 for 171 motifs before reductions). These are analytical upper counts, not measured initialization work. Unknown relations remain policy-ordered.
+
+Use the following cases as mandatory differential regressions; the expected behaviour is stated here, not recorded as a new passing test:
+
+| Case | Expected outcome |
+| --- | --- |
+| Lazy DATA followed by literal END | Match a nonempty message before END; do not stop at empty local match. |
+| Greedy DATA followed by literal END | Leave the required suffix available. |
+| Adjacent variable-width integers on 1234 | Discover a valid split and respect complete-rule capture preference. |
+| Lookbehind at nonzero offset in x123 | Preserve preceding x. |
+| Word-bounded digits versus unbounded digits on 123a | Standalone equivalence does not imply anchored prefix equivalence. |
+| Two rules INT:value and IPV4:value | Distinct matchers survive prefix construction. |
+| Accepting node with outgoing transitions | Accept a full-consumption record even if children exist, per ADR. |
+| Conversion or conflict rejection with another valid capture assignment | Continue candidate search under the accepted extraction contract. |
+
+JIT size measures generated code, not language inclusion: captures can increase code size without changing accepted strings, and alternation can increase code size while broadening a language. Retain JIT-only and weighted metadata as experimental controls. Do not record unarchived native experiment measurements as reproduced qualification evidence.
+
 ## Pending gates
 
-1. Extend reference coverage beyond the initial ten pairs; compare with the original JIT metrics and measure isolated initialization time, memory, unknown relationships and proof-budget exhaustion. Confirm soundness of the restricted proof fragment and structural union recognition before production integration.
-2. Establish continuation-aware compiler boundaries. Investigate callback-assisted backtracking versus composite transitions with attention to callback overhead, control verbs, capture context and resource limits.
-3. Translate native ECS capture names, nested Grok references, optional groups, alternation and conversions without changing matching semantics.
-4. Integrate finalized PDAG and priority registry with GrokLogNorm. Preserve existing loader and sample corpus. Replace the old graph runtime only after equivalence and correctness tests pass.
-5. Qualify actual Gerhards examples and Zeek normalization, resource limits, cross-platform result stability and performance. Remove NetworkX only after its remaining loader role is addressed.
-6. Complete research reports, remaining ADRs and technical article; integrate after qualification.
+| Gate | Required work | Exit evidence |
+| --- | --- | --- |
+| P01 | Establish complete-rule PCRE2 reference normalizer for supported Grok syntax. | Reference tests cover full consumption, captures, nested fields, conversions and explicit distinction between first regex match and first extraction-valid candidate. Enumerate applicable rules where needed; declaration order is not a semantic oracle. |
+| P02 | Implement semantics-preserving Grok compiler using the existing classifier. | F01, F02, F04, F05 regressions; literal/operator preservation, native ECS capture translation, nested references, optional groups and alternation; unsupported semantics explicitly rejected. |
+| P03 | Establish conservative transition boundaries and prefix sharing. | F03/F10/F20 regressions; differential tests for fixed/variable widths, greedy/lazy matching, assertions, dependent captures and composite suffixes. No arbitrary splitting or suffix minimization. |
+| P04 | Define composite-transition precedence and extend priority qualification. | F16/F18 tests; reference inclusion/equivalence/UNKNOWN checks, stable tie policy, no override reversal of proven strict inclusion; compare simple baselines and measure proof coverage, resource exhaustion, initialization time and memory. |
+| P05 | Integrate replacement graph and ranks into GrokLogNorm. | F06–F09 regressions through public API; immutable ordered graph, empty results, transactional extraction, deterministic repeated runs; retain corpus. |
+| P06 | Qualify extraction-sensitive continuation. | F17 regression cases; compare composite matching and public callouts where required; preserve PCRE2 capture order and context, investigate NOOPT/callback overhead and control verbs. |
+| P07 | Harden loader and resource contracts. | F11–F14/F19/F21 regressions; deterministic definitions, significant whitespace, undefined references, cycle diagnostics and bounded expansion/traversal. Distinguish invalid rulebase, runtime error, exhausted budget and ordinary no-match. |
+| P08 | Qualify actual corpus. | Gerhards examples, Zeek samples, differential tests, cross-platform result stability and adversarial inputs. |
+| P09 | Measure incremental value. | Compare sequential complete-rule PCRE2, independent paths, prefix-sharing with simple precedence, and prefix-sharing with PriorityIndex, under equivalent correctness contracts. Measure initialization, memory, throughput, failed transitions, backtracking and preferred-rule/field correctness. No claim of superiority from suite duration alone. F15 remains profiling-driven. |
+| P10 | Complete integration and documentation. | Remove obsolete runtime and NetworkX after loader dependency removal, preserve research lineage and qualification evidence, complete ADRs/article and regression CI before integration. |
+
+Priority experiments may run independently, but production integration must not proceed on the assumption that motif decomposition is already correct. Do not enlarge the automata grammar, introduce a JIT-weighted hybrid, add graph minimization or replace assignment tuples without demonstrated value. Any change to the accepted inclusion/override contract requires an explicit ADR decision.
 
 The legacy GrokLogNorm runtime remains unqualified. The green component-level suite is not a claim that the full normalization programme is complete.
