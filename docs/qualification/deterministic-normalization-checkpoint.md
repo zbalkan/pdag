@@ -97,6 +97,12 @@ The supported subset excludes capture references/subroutine calls, branch-reset 
 
 Independent reference expressions test literal preservation, nested aliases, greedy/lazy captures, assertions, native names, duplicate assignments, alternation and extraction-sensitive candidates. Representative existing Zeek and Rails rules and selected real Zeek sample records are covered. Full corpus compatibility remains P08. No production graph integration or retry algorithm has changed.
 
+Status: passed cross-platform qualification in [run 47055575932](https://github.com/zbalkan/pdag/actions/runs/47055575932).
+
+## P03 — Conservative literal prefix construction
+
+Added a deterministic literal trie over compiled rules with terminal composite suffixes. Only unconditional ASCII literal prefixes are extracted; alternation and start-offset assertions conservatively disable splitting. Quantified atoms stay in the suffix. Captures, variable-width motifs and dependent expressions remain intact. Distinct terminal matchers retain their capture metadata. Zero edge priorities are placeholders pending P04, not a qualified inter-rule policy. Differential tests use independent first textual matches; extraction-sensitive retries remain P06. Character-wise trie construction is a correctness baseline; compression or finer motif splitting requires evidence of value.
+
 Status: implementation and tests added; cross-platform execution pending.
 
 ## Pending gates
