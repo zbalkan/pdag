@@ -49,6 +49,13 @@ class PriorityTests(unittest.TestCase):
             index.bulk_build(dict(entries), {"A": 1, "ALIAS": 2})
 
 
+    def test_override_applies_only_to_eligible_classes(self):
+        ranks = PriorityIndex().bulk_build(
+            {"A": "a", "B": "a|b", "C": "c"}, {"B": 10, "C": 5}
+        )
+        self.assertGreater(ranks["C"], ranks["A"])
+        self.assertGreater(ranks["A"], ranks["B"])
+
     def test_regular_fragment(self):
         for narrow, broad in [
             (r"\b(?:[1-9][0-9]*)\b", r"\b(?:[0-9]+)\b"),

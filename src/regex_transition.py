@@ -20,6 +20,13 @@ class Capture:
     conversion: str | None = None
 
 
+class NormalizationResourceError(RuntimeError):
+    """A normalization resource budget was exceeded, not a rejected candidate."""
+
+
+# CPython's minimum nonzero decimal conversion limit is 640 digits.
+# Keep the accepted integer domain independent of the host's configured limit.
+_MAX_INTEGER_DIGITS = 640
 _INTEGER = re.compile(r"[+-]?[0-9]+")
 _FLOAT = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
@@ -28,6 +35,8 @@ def convert(value: str, conversion: str | None) -> Scalar:
     if conversion is None or conversion == "string":
         return value
     if conversion == "int" and _INTEGER.fullmatch(value):
+        if len(value.lstrip("+-")) > _MAX_INTEGER_DIGITS:
+            raise NormalizationResourceError("Integer field exceeds 640 decimal digits")
         return int(value)
     if conversion == "float" and _FLOAT.fullmatch(value):
         result = float(value)

@@ -1,7 +1,7 @@
 import unittest
 
 from reference_normalizer import CompleteRule, matching_rules
-from regex_transition import Capture
+from regex_transition import Capture, NormalizationResourceError
 
 
 class CompleteRuleTests(unittest.TestCase):
@@ -103,3 +103,12 @@ class CompleteRuleTests(unittest.TestCase):
         self.assertIsNotNone(rule.first_regex_match("a"))
         with self.assertRaises(ValueError):
             rule.first_valid_record("a")
+
+    def test_integer_resource_error_propagates(self):
+        for jit in (False, True):
+            with self.subTest(jit=jit):
+                rule = CompleteRule(r"(?<value>[0-9]+)",
+                                    (Capture("value", ("value",), "int"),), jit=jit)
+                with self.assertRaises(NormalizationResourceError):
+                    rule.first_valid_record("9" * 641)
+                self.assertEqual(rule.first_valid_record("42"), {"value": 42})

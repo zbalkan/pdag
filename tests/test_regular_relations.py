@@ -24,6 +24,19 @@ class ProofFragmentTests(unittest.TestCase):
             self.assertIs(compare(left, right), expected, (left, right))
 
     def test_default_unicode_predicates(self):
+        # Direct witnesses for every non-ASCII partition, not just
+        # implications that would also hold with ASCII-only predicates.
+        for value, expected in (
+            ("١", (True, True, False)),
+            ("é", (False, True, False)),
+            ("\u2003", (False, False, True)),
+            ("☃", (False, False, False)),
+        ):
+            with self.subTest(value=value):
+                actual = tuple(pcre2.fullmatch(predicate, value) is not None
+                               for predicate in (r"\d", r"\w", r"\s"))
+                self.assertEqual(actual, expected)
+        self.assertIs(compare(r"[0-9]+", r"\d+"), Relation.STRICT_SUBSET)
         for value in ("0", "é", "β", "١", "\u0301", "\u2003", "!", " "):
             word = pcre2.fullmatch(r"\w", value) is not None
             digit = pcre2.fullmatch(r"\d", value) is not None
