@@ -5,7 +5,7 @@ Design contract: [Architecture and decisions](docs/adr/0001-deterministic-normal
 
 ## Current checkpoint
 
-Latest pre-C02 baseline: [da8d259](https://github.com/zbalkan/pdag/commit/da8d2591b003b3cda101960ca40d48320f30522f), [CI 47387286851](https://github.com/zbalkan/pdag/actions/runs/47387286851), 96 tests per OS. Earlier reviewed implementation [ef1eda3](https://github.com/zbalkan/pdag/commit/ef1eda3d7bde0d5ab5c9ffc050e22a700dc76e1c); [CI 47372717736](https://github.com/zbalkan/pdag/actions/runs/47372717736) passed 88 tests each on Linux, Windows and macOS (264 executions). This is component and scoped experimental qualification, not public runtime readiness.
+Latest qualified baseline: [94e9044](https://github.com/zbalkan/pdag/commit/94e9044fb9dfd22981ea5faf14fec4ca21f04202), [CI 47411890390](https://github.com/zbalkan/pdag/actions/runs/47411890390), 100 tests per OS (300 executions), all 171 base and 191 complex definitions retained. This is component and scoped experimental qualification, not public runtime readiness. Post-C02 review corrections are in qualification.
 
 | Component | State |
 |---|---|
@@ -34,11 +34,15 @@ Work on the existing branch in independently qualified changes. Update this docu
 | C08 | Integrate the replacement into GrokLogNorm, qualify the public contract and remove superseded runtime and dependencies when no longer used. Complete NetworkX removal after loader migration and qualified replacement of the legacy PDAG. Preserve baseline and regression evidence. | P05/P10, R06/R08 |
 | C09 | Performance qualification after correctness: compare sequential whole-rule PCRE2, independent motif paths, literal-prefix control, shared motif paths with simple ordering and registry ordering under equivalent winner/extraction contracts. Measure compilation, memory, throughput/latency and actual work counts separately. Evaluate optional literal compaction and other changes only if justified. | P09, R05/R07; F15 |
 
-C00 and C01 are complete (C01: [47381652975](https://github.com/zbalkan/pdag/actions/runs/47381652975), 93 tests per OS). C02 implementation is in qualification; C03–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
+C00 and C01 are complete (C01: [47381652975](https://github.com/zbalkan/pdag/actions/runs/47381652975), 93 tests per OS). C02 passed its scoped qualification ([47411890390](https://github.com/zbalkan/pdag/actions/runs/47411890390)); post-review corrections must pass before C03. C03–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
+
+## Post-C02 review corrections
+
+Before C03, qualify direct Unicode predicate witnesses, the fixed integer conversion budget and resource error, Q03 eligible-class override order, native field-path validation, definition-file parsing, legacy loader diagnostics and canonical invalid-grammar checks. Keep the loader's existing return contract until unified initialization error handling in C03/C08. No proof grammar expansion. Optional reachability checks, benchmark-harness relocation and stronger CI artifact pinning are not immediate gates; revisit only with demonstrated value. C04/C07 still require integrated resource and error qualification; C09 retains performance work.
 
 ## NetworkX replacement (staged dependency retirement)
 
-NetworkX currently serves two independent purposes: dependency analysis in `src/rule_loader.py` and the mutable legacy parsing graph in `src/pdag.py`. Replace both with specialised standard-library data structures; do not introduce another general-purpose graph dependency.
+NetworkX originally served two independent purposes: loader dependency analysis and the mutable legacy parsing graph in `src/pdag.py`. C02 replaced the former with standard-library graphlib; C08 will retire the latter. Do not introduce another general-purpose graph dependency.
 
 | Gate | Required change and exit evidence |
 |---|---|
@@ -46,7 +50,7 @@ NetworkX currently serves two independent purposes: dependency analysis in `src/
 | C05–C07 | Construct and qualify the specialised immutable PDAG in `src/normalization_graph.py`, including parallel transitions, priority-ordered adjacency, acyclicity, accepting identities and exact canonical fixture outcomes. No separate legacy graph rewrite. |
 | C08 | Switch the public runtime to the qualified replacement, remove obsolete legacy graph code, audit repository imports and dependency declarations, remove NetworkX from dependency metadata and any applicable lockfiles, and qualify clean installation, dependency consistency and full cross-platform regression without NetworkX. |
 
-The rationale is correctness, appropriate data structures and reduced dependency footprint, not an unmeasured performance claim. Retain historical evidence; performance comparison remains C09. No gate is closed by this documentation change.
+The rationale is correctness, appropriate data structures and reduced dependency footprint, not an unmeasured performance claim. Retain historical evidence; performance comparison remains C09. C02 is qualified; C08 remains open.
 
 ## Canonical grammar fixture
 
@@ -80,13 +84,15 @@ All results below are historical and revision-specific. Run links retain the det
 | M22 atomic envelope | [47319613935](https://github.com/zbalkan/pdag/actions/runs/47319613935): 84 tests per OS, 44 equal cases, only timestamp matcher qualified; marginal/inconsistent benefit. Defer. |
 | M23 rejection profile | [47324061706](https://github.com/zbalkan/pdag/actions/runs/47324061706): 85 tests per OS; shared rejected cohort 62 matcher calls, 208 candidates, 1,708 capture retrievals, 1,520 from IP; NOTSPACE 108 candidate events. Diagnostic profile, not native cost attribution. M23A deferred. |
 | M24 eight-entrypoint family | [47370227194](https://github.com/zbalkan/pdag/actions/runs/47370227194): 86 tests per OS; 48 cases, 20 ambiguous, 12 rejected; 105→31 nodes, 19 matcher entries. Isolated path/selected record checks pass. |
+| C01 graph acceptance | [47381652975](https://github.com/zbalkan/pdag/actions/runs/47381652975): 93 tests per OS; child-first and candidate-first traversal, terminal identities and fallback. |
+| C02 loader | [47411890390](https://github.com/zbalkan/pdag/actions/runs/47411890390): 100 tests per OS; deterministic dependency loading, cycle/undefined/duplicate rejection and expansion bounds. 191/191 complex definitions compiled. |
 | M25 registry ordering | [47372717736](https://github.com/zbalkan/pdag/actions/runs/47372717736): 88 tests per OS; 44 cases, 16 ambiguous, three reordered nodes, zero changed results; 15 registry keys/14 ranks. Does not independently prove desired winners or full registry specificity. |
 
 M24/M25 share compiler expansion with their reference, so they qualify traversal relative to that expansion. M25 uses instrumented composite sources, does not pass raw_patterns for union proofs and labels reusable complex host definitions as base; correct these in C03/C06 rather than treating experimental ranks as a production contract. Whole-rule calls and motif calls are not equal-cost units. Shared CI timings are diagnostic, not representative throughput.
 
 ## Historical source findings and traceability
 
-Legacy defects F01–F10 (tokenization, whitespace, field-key sharing, slicing, mandatory fields, leaf-only acceptance, falsy success, ignored ranks, mutable topology, single-result matching) are resolved through replacement rather than separate legacy repairs. F11–F14/F21 (loader, dependency validation and bounds) remain C02; F16/F18/F20 (composite priority, stability and contextual equivalence) remain C05/C06; F17/F19 (extraction-sensitive continuation and budgets) remain C04/C07; F15 (tuple copying) is deferred unless measured need. Exact first legacy EXIM construction exception is source-supported, not independently rerun. Reference doc inaccuracies concerning ordinary literal loading, nullable motifs and terminal precedence are recorded in the architecture; no edits to the liblognorm fork are required.
+Legacy defects F01–F10 (tokenization, whitespace, field-key sharing, slicing, mandatory fields, leaf-only acceptance, falsy success, ignored ranks, mutable topology, single-result matching) are being addressed through replacement rather than separate legacy repairs. F11–F14/F21 (loader, dependency validation and bounds) passed scoped C02 qualification; F16/F18/F20 (composite priority, stability and contextual equivalence) remain C05/C06; F17/F19 (extraction-sensitive continuation and budgets) remain C04/C07; F15 (tuple copying) is deferred unless measured need. Exact first legacy EXIM construction exception is source-supported, not independently rerun. Reference doc inaccuracies concerning ordinary literal loading, nullable motifs and terminal precedence are recorded in the architecture; no edits to the liblognorm fork are required.
 
 Pinned predecessor documents remain available without duplicating them in the current tree:
 

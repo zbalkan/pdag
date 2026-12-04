@@ -6,11 +6,13 @@ C05-C07 gates. Whole-rule eligibility is not a traversal oracle.
 import json
 from pathlib import Path
 import re
+import tempfile
 import unittest
 
 from grok_rule_compiler import GrokRuleCompiler
 from reference_normalizer import CompleteRule
 from regex_transition import Capture
+from rule_loader import RuleLoader
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "canonical_pdag" / "normalization-grammar.json"
@@ -112,3 +114,24 @@ class CanonicalGrammarTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     for name in group["rules"]:
                         compiler.compile_rule(name, jit=False)
+
+    def test_invalid_grammar_loader_boundary(self):
+        for group in DATA["invalid_grammars"]:
+            definitions = DATA["common_definitions"] | group["definitions"] | group["rules"]
+            with self.subTest(grammar=group["id"]), tempfile.TemporaryDirectory() as directory:
+                Path(directory, "fixture.patterns").write_text(
+                    "".join(f"{name} {body}\n" for name, body in definitions.items()),
+                    encoding="utf-8"
+                )
+                loader = RuleLoader(directory, False)
+                base, complex_ = loader.load()
+                if group["id"] == "I03_BAD_REGEX":
+                    # Loading validates dependencies and fields, not complete regex syntax.
+                    self.assertFalse(loader.errors, loader.errors)
+                    self.assertEqual(base | complex_, definitions)
+                    with self.assertRaises(ValueError):
+                        GrokRuleCompiler(base, complex_).compile_rule("BAD", jit=False)
+                else:
+                    self.assertEqual((base, complex_), ({}, {}))
+                    expected = "undefined" if group["id"] == "I01_UNDEFINED" else "Cyclic"
+                    self.assertIn(expected, " ".join(loader.errors))

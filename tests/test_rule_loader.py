@@ -35,6 +35,10 @@ class LoaderTests(unittest.TestCase):
             ({"a": "A %{B}\nB %{A}\n"}, "Cyclic"),
             ({"a": "A\n"}, "malformed"),
             ({"a": "A %{B:}\nB b\n"}, "Invalid Grok"),
+            ({"a": "A (?<a{b>x)\n"}, "Invalid extraction field"),
+            ({"a": "A (?'a:b'x)\n"}, "Invalid extraction field"),
+            ({"a": "A\u00a0a\n"}, "malformed"),
+            ({"a": "A \t\n"}, "malformed"),
         ]:
             with self.subTest(files=files):
                 loader, result = self.load_files(files)
@@ -57,3 +61,29 @@ class LoaderTests(unittest.TestCase):
             loader, result = self.load_files({"a": source})
             self.assertEqual(result, ({}, {}))
             self.assertIn("expansion limit", " ".join(loader.errors))
+
+    def test_file_format(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "patterns").write_bytes(
+                "\ufeff  # comment\r\n\tATOM\ta\u00a0  \r\nRULE %{ATOM:value}\r".encode("utf-8")
+            )
+            (root / ".DS_Store").write_bytes(b"\xff")
+            (root / ".hidden").mkdir()
+            (root / ".hidden" / "invalid").write_bytes(b"\xff")
+            loader = RuleLoader(directory, False)
+            base, complex_ = loader.load()
+            self.assertFalse(loader.errors, loader.errors)
+            self.assertEqual(base, {"ATOM": "a\u00a0  "})
+            self.assertEqual(complex_, {"RULE": "%{ATOM:value}"})
+
+    def test_legacy_initialization_reports_loader_errors(self):
+        from grok_lognorm import GrokLogNorm
+
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "patterns").write_text("BAD %{MISSING}\n", encoding="utf-8")
+            with self.assertLogs(level="ERROR") as logs:
+                engine = GrokLogNorm(directory, False)
+            self.assertFalse(engine.is_ready())
+            self.assertIn("BAD: undefined reference MISSING", "\n".join(logs.output))
+            self.assertNotIn("No base patterns found", "\n".join(logs.output))

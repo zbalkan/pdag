@@ -1,11 +1,11 @@
 # PDAG normalization grammar fixture
 
-**Purpose:** qualify grammar compilation, graph construction, traversal, ambiguity resolution and extraction before performance optimisation. This is a proposed test fixture, not a new production grammar or a change to the roadmap.
+**Purpose:** qualify grammar compilation, graph construction, traversal, ambiguity resolution and extraction before performance optimisation. This is a permanent correctness fixture, not a production grammar.
 
 ## Contents
 
 - `normalization-grammar.json`: authoritative data-only fixture. Contains reusable Grok definitions, explicit rule entrypoints, subjects, exact expected records, expected rule IDs, independently checked eligible rule IDs, and structural assertions.
-- `patterns/<group>/fixture.patterns`: generated convenience files in the repository's `NAME expression` format. Load one directory at a time; the JSON entrypoint names remain authoritative. Do not select every capture-bearing definition as an entrypoint. In particular, literal-only rules and named reusable capture-bearing definitions must be distinguishable from each other.
+- Tests generate temporary definition files from the JSON when exercising the loader. No separate pattern-file copies are maintained. The JSON entrypoint names remain authoritative; literal-only rules and reusable capture-bearing definitions are distinct.
 
 ## Source and adaptation
 
@@ -33,4 +33,4 @@ Use the accepted project priority rules (higher rank first, verified strict incl
 
 ## Scope and evidence
 
-The fixture includes 13 valid grammar groups, 81 subjects and 3 invalid grammars. The five ambiguous subjects explicitly exercise narrow/broad priority, overlapping languages, candidate-first order and child-first terminal selection. An independent local native PCRE2 check (whole-rule expansion, terminal callout, extraction validation) confirmed every expected record for its nominated rule, every eligibility set, and rejection of the three invalid grammars. This check is not a production PDAG test; the golden ambiguity winners are derived from the declared traversal policy and must be tested separately. The pinned project Python binding was not available locally. No repository was modified, no graph invariants were executed against the project, and no latency or throughput claim is made.
+The fixture includes 13 valid grammar groups, 81 subjects and 3 invalid grammars. The five ambiguous subjects explicitly exercise narrow/broad priority, overlapping languages, candidate-first order and child-first terminal selection. An independent local native PCRE2 check (whole-rule expansion, terminal callout, extraction validation) confirmed every expected record for its nominated rule, every eligibility set, and rejection of the three invalid grammars. This check is not a production PDAG test; the golden ambiguity winners are derived from the declared traversal policy and must be tested separately. The original standalone native check did not use the pinned Python binding. The fixture is now included in the repository and the isolated compiler/reference tests passed on all three CI platforms at [94e9044](https://github.com/zbalkan/pdag/actions/runs/47411890390). Combined graph invariants and exact ambiguity winners remain unqualified; no latency or throughput claim is made.

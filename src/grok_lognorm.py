@@ -38,6 +38,10 @@ class GrokLogNorm:
 
         loader = RuleLoader(self.pattern_dir, self.verbose)
         base_patterns, complex_patterns = loader.load()
+        if loader.errors:
+            for error in loader.errors:
+                logging.error("Invalid rulebase: %s", error)
+            return
         if not base_patterns:
             logging.error("No base patterns found; aborting initialization.")
             return

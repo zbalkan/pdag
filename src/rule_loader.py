@@ -38,6 +38,7 @@ def _references(body):
             dependencies.append(name)
             i = match.end()
         elif (match := _NATIVE.match(body, i)) is not None:
+            _field_path(match[1] or match[2])
             captured = True
             i = match.end()
         else:
@@ -111,16 +112,19 @@ class RuleLoader:
         origins = {}
         try:
             for file in sorted(self.pattern_dir.rglob("*")):
-                if not file.is_file():
+                relative = file.relative_to(self.pattern_dir)
+                if any(part.startswith(".") for part in relative.parts) or not file.is_file():
                     continue
-                with file.open(encoding="utf-8") as stream:
+                with file.open(encoding="utf-8-sig") as stream:
                     for lineno, line in enumerate(stream, 1):
                         line = line.rstrip("\r\n")
-                        if not line.strip() or line.lstrip().startswith("#"):
+                        line = line.lstrip(" \t")
+                        if not line or line.startswith("#"):
                             continue
-                        location = f"{file.relative_to(self.pattern_dir)}:{lineno}"
-                        parts = line.split(None, 1)
-                        if len(parts) != 2 or not re.fullmatch(r"[A-Za-z0-9_]+", parts[0]):
+                        location = f"{relative}:{lineno}"
+                        parts = re.split(r"[ \t]+", line, maxsplit=1)
+                        if (len(parts) != 2 or not parts[1] or
+                                not re.fullmatch(r"[A-Za-z0-9_]+", parts[0])):
                             self.errors.append(f"{location}: malformed definition")
                             continue
                         name, body = parts
