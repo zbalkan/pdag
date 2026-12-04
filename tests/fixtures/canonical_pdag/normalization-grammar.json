@@ -1,0 +1,1082 @@
+{
+  "schema_version": 1,
+  "title": "Thesis-derived PDAG normalization grammar qualification",
+  "source": "Rainer Gerhards, Efficient Normalization of IT Log Messages under Realtime Conditions (2016), printed pages cited per group. Grok definitions, expected records and additional cases are adaptations, not original thesis rulebase.",
+  "contract": {
+    "subject": "Unicode str; one complete message; case-sensitive; PCRE2 UTF/UCP; no implicit trimming or whitespace skipping",
+    "rules": "Only explicit group rules are entrypoints; common definitions and group definitions are reusable motifs. Load each group independently.",
+    "selection": "First extraction-valid complete path; locally priority-ordered, candidate-first, child-first; higher rank first. Group preferences are explicit policy constraints, not proof of inclusion. For T01/T04 if proof unavailable use explicit fixture-local IPv4 preference after checking no contradiction.",
+    "record": "Exact nested JSON, including scalar types; missing optional capture omitted; identical same-type assignments idempotent; conflicting values or shapes reject path. null means no match; {} means success.",
+    "graph_checks": "Semantic structural checks; not exact implementation-specific node counts. Run with graph sharing/compaction enabled and disabled if available; check semantic equivalence under same precedence."
+  },
+  "common_definitions": {
+    "WORD": "[^ \\r\\n]+",
+    "ALPHA": "[A-Za-z]+",
+    "INT": "[+-]?[0-9]+",
+    "UINT": "[0-9]+",
+    "OCTET": "(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])",
+    "IPV4": "%{OCTET}\\.%{OCTET}\\.%{OCTET}\\.%{OCTET}",
+    "HOST": "(?:%{IPV4}|[A-Za-z][A-Za-z0-9.-]*)",
+    "PORT": "[0-9]+",
+    "HOSTSPEC": "%{HOST}(?:/%{PORT})?",
+    "DATA": ".*?",
+    "GREEDYDATA": ".*",
+    "A_LAZY": "a*?",
+    "MAYBE_A": "a?",
+    "ALT": "(?:a|ab)",
+    "AFTER_X": "(?<=x)a",
+    "UNICODE_WORD": "\\w+",
+    "HEX": "[0-9A-Fa-f]+",
+    "FLOAT": "[0-9]+(?:\\.[0-9]+)?",
+    "AB": "(?:ab|a)",
+    "QUOTED": "\"[^\"\\r\\n]*\"",
+    "CSV_FIELD": "[^,\\r\\n]*"
+  },
+  "groups": [
+    {
+      "id": "T01_LOGIN",
+      "origin": "Thesis §5.2.2, pp. 26–27, Fig. 4; two original sample messages plus synthetic variations.",
+      "definitions": {},
+      "rules": {
+        "LOGIN_ON": "Attempted login by %{WORD:user} on %{IPV4:source}",
+        "LOGIN_FAILED": "Attempted login by %{IPV4:source} failed"
+      },
+      "graph_checks": [
+        "Shared literal prefix. At its end, IPV4 and WORD are distinct motif edges; proven IPV4 subset must precede WORD under the fixture options, or qualify the relationship explicitly before the traversal check. No failed-branch assignments leak."
+      ],
+      "cases": [
+        {
+          "id": "T01_LOGIN-01",
+          "subject": "Attempted login by guest on 192.0.2.1",
+          "expected_rule": "LOGIN_ON",
+          "expected_record": {
+            "user": "guest",
+            "source": "192.0.2.1"
+          },
+          "eligible_rules": [
+            "LOGIN_ON"
+          ]
+        },
+        {
+          "id": "T01_LOGIN-02",
+          "subject": "Attempted login by 192.0.2.1 failed",
+          "expected_rule": "LOGIN_FAILED",
+          "expected_record": {
+            "source": "192.0.2.1"
+          },
+          "eligible_rules": [
+            "LOGIN_FAILED"
+          ]
+        },
+        {
+          "id": "T01_LOGIN-03",
+          "subject": "Attempted login by 192.0.2.1 on 192.0.2.2",
+          "expected_rule": "LOGIN_ON",
+          "expected_record": {
+            "user": "192.0.2.1",
+            "source": "192.0.2.2"
+          },
+          "note": "IPV4 branch succeeds locally then fails at literal failed; broader WORD continuation must succeed.",
+          "eligible_rules": [
+            "LOGIN_ON"
+          ]
+        },
+        {
+          "id": "T01_LOGIN-04",
+          "subject": "Attempted login by guest failed",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "T01_LOGIN-05",
+          "subject": "Attempted login by guest on 256.0.2.1",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "T01_LOGIN-06",
+          "subject": "Attempted login by guest  on 192.0.2.1",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "T01_LOGIN-07",
+          "subject": "Attempted login by guest on 192.0.2.1 extra",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "T01_LOGIN-08",
+          "subject": "",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "T02_HOSTSPEC",
+      "origin": "Thesis §6.2, pp. 33–36, Figs. 7–9. First five messages follow the thesis example; last combination and negatives synthetic.",
+      "definitions": {},
+      "rules": {
+        "FLOW": "traffic flowing from %{HOSTSPEC:source} to %{HOSTSPEC:destination} permitted"
+      },
+      "graph_checks": [
+        "Same HOSTSPEC definition reused for both field destinations; distinct extraction mappings. A compiled composite matcher is acceptable; disconnected graph component is optional for this gate."
+      ],
+      "cases": [
+        {
+          "id": "T02_HOSTSPEC-01",
+          "subject": "traffic flowing from hosta to hostb permitted",
+          "expected_rule": "FLOW",
+          "expected_record": {
+            "source": "hosta",
+            "destination": "hostb"
+          },
+          "eligible_rules": [
+            "FLOW"
+          ]
+        },
+        {
+          "id": "T02_HOSTSPEC-02",
+          "subject": "traffic flowing from 192.0.2.1 to hostb permitted",
+          "expected_rule": "FLOW",
+          "expected_record": {
+            "source": "192.0.2.1",
+            "destination": "hostb"
+          },
+          "eligible_rules": [
+            "FLOW"
+          ]
+        },
+        {
+          "id": "T02_HOSTSPEC-03",
+          "subject": "traffic flowing from 192.0.2.1/80 to hostb/5432 permitted",
+          "expected_rule": "FLOW",
+          "expected_record": {
+            "source": "192.0.2.1/80",
+            "destination": "hostb/5432"
+          },
+          "eligible_rules": [
+            "FLOW"
+          ]
+        },
+        {
+          "id": "T02_HOSTSPEC-04",
+          "subject": "traffic flowing from 192.0.2.1/80 to 192.0.2.2/5432 permitted",
+          "expected_rule": "FLOW",
+          "expected_record": {
+            "source": "192.0.2.1/80",
+            "destination": "192.0.2.2/5432"
+          },
+          "eligible_rules": [
+            "FLOW"
+          ]
+        },
+        {
+          "id": "T02_HOSTSPEC-05",
+          "subject": "traffic flowing from hosta to 192.0.2.2/5432 permitted",
+          "expected_rule": "FLOW",
+          "expected_record": {
+            "source": "hosta",
+            "destination": "192.0.2.2/5432"
+          },
+          "eligible_rules": [
+            "FLOW"
+          ]
+        },
+        {
+          "id": "T02_HOSTSPEC-06",
+          "subject": "traffic flowing from hosta/80 to hostb permitted",
+          "expected_rule": "FLOW",
+          "expected_record": {
+            "source": "hosta/80",
+            "destination": "hostb"
+          },
+          "eligible_rules": [
+            "FLOW"
+          ]
+        },
+        {
+          "id": "T02_HOSTSPEC-07",
+          "subject": "traffic flowing from hosta/ to hostb permitted",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "T02_HOSTSPEC-08",
+          "subject": "traffic flowing from hosta to hostb denied",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "T02_HOSTSPEC-09",
+          "subject": "traffic flowing from 192.0.2.999 to hostb permitted",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "T03_FLOW_PATHS",
+      "origin": "Thesis §6.2, Figs. 7–8; four explicitly expanded alternatives with synthetic extraction schema.",
+      "definitions": {},
+      "rules": {
+        "FLOW_00": "traffic flowing from %{HOST:[source][host]} to %{HOST:[destination][host]} permitted",
+        "FLOW_01": "traffic flowing from %{HOST:[source][host]} to %{HOST:[destination][host]}/%{PORT:[destination][port]:int} permitted",
+        "FLOW_10": "traffic flowing from %{HOST:[source][host]}/%{PORT:[source][port]:int} to %{HOST:[destination][host]} permitted",
+        "FLOW_11": "traffic flowing from %{HOST:[source][host]}/%{PORT:[source][port]:int} to %{HOST:[destination][host]}/%{PORT:[destination][port]:int} permitted"
+      },
+      "graph_checks": [
+        "Share prefix through source HOST; optional source-port paths may reconverge before destination HOST. Reconvergence is a separate structural target, not a required exact node count; do not merge terminal identities unless provenance is preserved."
+      ],
+      "cases": [
+        {
+          "id": "T03_FLOW_PATHS-01",
+          "subject": "traffic flowing from 192.0.2.1 to hostb permitted",
+          "expected_rule": "FLOW_00",
+          "expected_record": {
+            "source": {
+              "host": "192.0.2.1"
+            },
+            "destination": {
+              "host": "hostb"
+            }
+          },
+          "eligible_rules": [
+            "FLOW_00"
+          ]
+        },
+        {
+          "id": "T03_FLOW_PATHS-02",
+          "subject": "traffic flowing from 192.0.2.1 to hostb/5432 permitted",
+          "expected_rule": "FLOW_01",
+          "expected_record": {
+            "source": {
+              "host": "192.0.2.1"
+            },
+            "destination": {
+              "host": "hostb",
+              "port": 5432
+            }
+          },
+          "eligible_rules": [
+            "FLOW_01"
+          ]
+        },
+        {
+          "id": "T03_FLOW_PATHS-03",
+          "subject": "traffic flowing from 192.0.2.1/80 to hostb permitted",
+          "expected_rule": "FLOW_10",
+          "expected_record": {
+            "source": {
+              "host": "192.0.2.1",
+              "port": 80
+            },
+            "destination": {
+              "host": "hostb"
+            }
+          },
+          "eligible_rules": [
+            "FLOW_10"
+          ]
+        },
+        {
+          "id": "T03_FLOW_PATHS-04",
+          "subject": "traffic flowing from 192.0.2.1/80 to hostb/5432 permitted",
+          "expected_rule": "FLOW_11",
+          "expected_record": {
+            "source": {
+              "host": "192.0.2.1",
+              "port": 80
+            },
+            "destination": {
+              "host": "hostb",
+              "port": 5432
+            }
+          },
+          "eligible_rules": [
+            "FLOW_11"
+          ]
+        },
+        {
+          "id": "T03_FLOW_PATHS-05",
+          "subject": "traffic flowing from hosta/80 to hostb/xx permitted",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "T04_SPECIFICITY",
+      "origin": "Thesis §4.4, pp. 19–20. Same substring can match narrow and broad motifs.",
+      "definitions": {},
+      "rules": {
+        "ADDR_IP": "addr %{IPV4:ip}",
+        "ADDR_WORD": "addr %{WORD:host}"
+      },
+      "graph_checks": [
+        "IPV4 precedes WORD; the language relation is strict under these definitions. Verify selected record, not just eligibility. A conservative proof returning UNKNOWN must be resolved by an explicit fixture preference, not a fabricated proof."
+      ],
+      "cases": [
+        {
+          "id": "T04_SPECIFICITY-01",
+          "subject": "addr 192.0.2.1",
+          "expected_rule": "ADDR_IP",
+          "expected_record": {
+            "ip": "192.0.2.1"
+          },
+          "eligible_rules": [
+            "ADDR_IP",
+            "ADDR_WORD"
+          ]
+        },
+        {
+          "id": "T04_SPECIFICITY-02",
+          "subject": "addr hostname",
+          "expected_rule": "ADDR_WORD",
+          "expected_record": {
+            "host": "hostname"
+          },
+          "eligible_rules": [
+            "ADDR_WORD"
+          ]
+        },
+        {
+          "id": "T04_SPECIFICITY-03",
+          "subject": "addr 256.0.2.1",
+          "expected_rule": "ADDR_WORD",
+          "expected_record": {
+            "host": "256.0.2.1"
+          },
+          "eligible_rules": [
+            "ADDR_WORD"
+          ]
+        },
+        {
+          "id": "T04_SPECIFICITY-04",
+          "subject": "addr ",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "T04_SPECIFICITY-05",
+          "subject": "addr hostname extra",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "T05_OVERLAP",
+      "origin": "Thesis §4.4, pp. 19–20, hexadecimal and floating-point conflict. Fixture-specific explicit preference, not a thesis priority.",
+      "definitions": {},
+      "rules": {
+        "VALUE_HEX": "value %{HEX:hex}",
+        "VALUE_FLOAT": "value %{FLOAT:float:float}"
+      },
+      "graph_checks": [
+        "HEX and FLOAT overlap, neither includes the other. FLOAT precedes HEX by explicit administrative preference."
+      ],
+      "cases": [
+        {
+          "id": "T05_OVERLAP-01",
+          "subject": "value 123",
+          "expected_rule": "VALUE_FLOAT",
+          "expected_record": {
+            "float": 123.0
+          },
+          "eligible_rules": [
+            "VALUE_FLOAT",
+            "VALUE_HEX"
+          ]
+        },
+        {
+          "id": "T05_OVERLAP-02",
+          "subject": "value 1a3",
+          "expected_rule": "VALUE_HEX",
+          "expected_record": {
+            "hex": "1a3"
+          },
+          "eligible_rules": [
+            "VALUE_HEX"
+          ]
+        },
+        {
+          "id": "T05_OVERLAP-03",
+          "subject": "value 1.3",
+          "expected_rule": "VALUE_FLOAT",
+          "expected_record": {
+            "float": 1.3
+          },
+          "eligible_rules": [
+            "VALUE_FLOAT"
+          ]
+        },
+        {
+          "id": "T05_OVERLAP-04",
+          "subject": "value xyz",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ],
+      "priority_preferences": {
+        "FLOAT": 10,
+        "HEX": 0
+      }
+    },
+    {
+      "id": "T06_LITERAL_PREFIX",
+      "origin": "Thesis Algorithm 6 and §6.3.1; synthetic literal compaction and accepting internal state.",
+      "definitions": {},
+      "rules": {
+        "SHORT": "event %{ALPHA:user}",
+        "LONG": "event %{ALPHA:user} code=%{UINT:code:int}",
+        "OTHER": "event %{ALPHA:user} count=%{UINT:count:int}"
+      },
+      "graph_checks": [
+        "One shared ALPHA:user transition after event literal. Its destination is accepting and has children. Preserve accepting node and branch point between code and count during literal compaction. Compare before/after records."
+      ],
+      "cases": [
+        {
+          "id": "T06_LITERAL_PREFIX-01",
+          "subject": "event alice",
+          "expected_rule": "SHORT",
+          "expected_record": {
+            "user": "alice"
+          },
+          "eligible_rules": [
+            "SHORT"
+          ]
+        },
+        {
+          "id": "T06_LITERAL_PREFIX-02",
+          "subject": "event alice code=42",
+          "expected_rule": "LONG",
+          "expected_record": {
+            "user": "alice",
+            "code": 42
+          },
+          "eligible_rules": [
+            "LONG"
+          ]
+        },
+        {
+          "id": "T06_LITERAL_PREFIX-03",
+          "subject": "event alice count=0",
+          "expected_rule": "OTHER",
+          "expected_record": {
+            "user": "alice",
+            "count": 0
+          },
+          "eligible_rules": [
+            "OTHER"
+          ]
+        },
+        {
+          "id": "T06_LITERAL_PREFIX-04",
+          "subject": "event alice  code=42",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "T06_LITERAL_PREFIX-05",
+          "subject": "event alice code 42",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "T06_LITERAL_PREFIX-06",
+          "subject": "event alice code=42x",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "T06_LITERAL_PREFIX-07",
+          "subject": "eventalice",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "G01_EDGE_IDENTITY",
+      "origin": "Project extension: full edge identity and typed extraction.",
+      "definitions": {},
+      "rules": {
+        "A_INT": "id %{INT:x:int}",
+        "B_ALPHA": "id %{ALPHA:x} %{ALPHA:y}",
+        "C_TEXT": "id %{INT:x} text"
+      },
+      "graph_checks": [
+        "INT:x:int and INT:x are distinct edges despite same matcher language; ALPHA:x must not merge with either."
+      ],
+      "cases": [
+        {
+          "id": "G01_EDGE_IDENTITY-01",
+          "subject": "id 42",
+          "expected_rule": "A_INT",
+          "expected_record": {
+            "x": 42
+          },
+          "eligible_rules": [
+            "A_INT"
+          ]
+        },
+        {
+          "id": "G01_EDGE_IDENTITY-02",
+          "subject": "id foo bar",
+          "expected_rule": "B_ALPHA",
+          "expected_record": {
+            "x": "foo",
+            "y": "bar"
+          },
+          "eligible_rules": [
+            "B_ALPHA"
+          ]
+        },
+        {
+          "id": "G01_EDGE_IDENTITY-03",
+          "subject": "id 42 text",
+          "expected_rule": "C_TEXT",
+          "expected_record": {
+            "x": "42"
+          },
+          "eligible_rules": [
+            "C_TEXT"
+          ]
+        },
+        {
+          "id": "G01_EDGE_IDENTITY-04",
+          "subject": "id foo",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "G02_REGEX_CONTINUATION",
+      "origin": "Project extension: native regex candidate order, delimiter backtracking and greedy/lazy extraction.",
+      "definitions": {},
+      "rules": {
+        "LAZY": "lazy %{DATA:message} END %{UINT:n:int}",
+        "GREEDY": "greedy %{GREEDYDATA:message} END %{UINT:n:int}",
+        "ALT_RULE": "alt %{ALT:part}c"
+      },
+      "graph_checks": [
+        "A successful local match is not a successful rule; resume native candidates on failure. Preserve original regex greediness and alternation preference."
+      ],
+      "cases": [
+        {
+          "id": "G02_REGEX_CONTINUATION-01",
+          "subject": "lazy alpha END beta END 42",
+          "expected_rule": "LAZY",
+          "expected_record": {
+            "message": "alpha END beta",
+            "n": 42
+          },
+          "eligible_rules": [
+            "LAZY"
+          ]
+        },
+        {
+          "id": "G02_REGEX_CONTINUATION-02",
+          "subject": "lazy  END 42",
+          "expected_rule": "LAZY",
+          "expected_record": {
+            "message": "",
+            "n": 42
+          },
+          "eligible_rules": [
+            "LAZY"
+          ]
+        },
+        {
+          "id": "G02_REGEX_CONTINUATION-03",
+          "subject": "greedy alpha END beta END 42",
+          "expected_rule": "GREEDY",
+          "expected_record": {
+            "message": "alpha END beta",
+            "n": 42
+          },
+          "eligible_rules": [
+            "GREEDY"
+          ]
+        },
+        {
+          "id": "G02_REGEX_CONTINUATION-04",
+          "subject": "greedy x END 1 END 2",
+          "expected_rule": "GREEDY",
+          "expected_record": {
+            "message": "x END 1",
+            "n": 2
+          },
+          "eligible_rules": [
+            "GREEDY"
+          ]
+        },
+        {
+          "id": "G02_REGEX_CONTINUATION-05",
+          "subject": "alt abc",
+          "expected_rule": "ALT_RULE",
+          "expected_record": {
+            "part": "ab"
+          },
+          "eligible_rules": [
+            "ALT_RULE"
+          ]
+        },
+        {
+          "id": "G02_REGEX_CONTINUATION-06",
+          "subject": "alt ac",
+          "expected_rule": "ALT_RULE",
+          "expected_record": {
+            "part": "a"
+          },
+          "eligible_rules": [
+            "ALT_RULE"
+          ]
+        },
+        {
+          "id": "G02_REGEX_CONTINUATION-07",
+          "subject": "alt abx",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "G02_REGEX_CONTINUATION-08",
+          "subject": "lazy alpha END nope",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "G03_CANDIDATE_FIRST",
+      "origin": "Project extension: shared motif must exhaust child alternatives for each candidate before requesting next candidate.",
+      "definitions": {},
+      "rules": {
+        "A_BRANCH": "%{A_LAZY:x}b",
+        "B_BRANCH": "%{A_LAZY:x}ab"
+      },
+      "graph_checks": [
+        "Single shared A_LAZY:x edge. Candidate-first traversal chooses B for ab regardless of child order. Whole-rule list order is not the ambiguity oracle."
+      ],
+      "cases": [
+        {
+          "id": "G03_CANDIDATE_FIRST-01",
+          "subject": "ab",
+          "expected_rule": "B_BRANCH",
+          "expected_record": {
+            "x": ""
+          },
+          "note": "Both whole rules are eligible; empty shared candidate reaches B before next candidate can reach A.",
+          "eligible_rules": [
+            "A_BRANCH",
+            "B_BRANCH"
+          ]
+        },
+        {
+          "id": "G03_CANDIDATE_FIRST-02",
+          "subject": "aab",
+          "expected_rule": "B_BRANCH",
+          "expected_record": {
+            "x": "a"
+          },
+          "eligible_rules": [
+            "A_BRANCH",
+            "B_BRANCH"
+          ]
+        },
+        {
+          "id": "G03_CANDIDATE_FIRST-03",
+          "subject": "b",
+          "expected_rule": "A_BRANCH",
+          "expected_record": {
+            "x": ""
+          },
+          "eligible_rules": [
+            "A_BRANCH"
+          ]
+        },
+        {
+          "id": "G03_CANDIDATE_FIRST-04",
+          "subject": "aaa",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "G04_TERMINALS",
+      "origin": "Project extension: nullable motifs and child-first acceptance.",
+      "definitions": {},
+      "rules": {
+        "SHORT": "done",
+        "LONG": "done%{MAYBE_A:extra}"
+      },
+      "graph_checks": [
+        "Terminal after done remains accepting with an outgoing nullable motif. Do not insert artificial empty literal edges."
+      ],
+      "cases": [
+        {
+          "id": "G04_TERMINALS-01",
+          "subject": "done",
+          "expected_rule": "LONG",
+          "expected_record": {
+            "extra": ""
+          },
+          "note": "SHORT also eligible with {}; child-first chooses LONG.",
+          "eligible_rules": [
+            "LONG",
+            "SHORT"
+          ]
+        },
+        {
+          "id": "G04_TERMINALS-02",
+          "subject": "donea",
+          "expected_rule": "LONG",
+          "expected_record": {
+            "extra": "a"
+          },
+          "eligible_rules": [
+            "LONG"
+          ]
+        },
+        {
+          "id": "G04_TERMINALS-03",
+          "subject": "doneaa",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "G04_TERMINALS-04",
+          "subject": "",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "G05_EXTRACTION",
+      "origin": "Project extension: unnamed nested references, optional captures, conversions and transactional conflict handling.",
+      "definitions": {
+        "PAIR": "%{ALPHA:[user][name]}:%{UINT:[user][id]:int}"
+      },
+      "rules": {
+        "NESTED": "record %{PAIR} (?:%{UINT:count:int})?",
+        "DUPLICATE": "dup %{DATA:x}:%{DATA:x}",
+        "SHAPE": "shape %{ALPHA:a} %{ALPHA:[a][b]}",
+        "CONVERT": "convert %{DATA:n:int}%{DATA:tail}",
+        "EMPTY_RECORD": "ping"
+      },
+      "graph_checks": [
+        "Unannotated references do not require an outer field. Missing optional field differs from empty string. Conflicts reject paths, identical assignments idempotent. Empty record is success."
+      ],
+      "cases": [
+        {
+          "id": "G05_EXTRACTION-01",
+          "subject": "record alice:7 2",
+          "expected_rule": "NESTED",
+          "expected_record": {
+            "user": {
+              "name": "alice",
+              "id": 7
+            },
+            "count": 2
+          },
+          "eligible_rules": [
+            "NESTED"
+          ]
+        },
+        {
+          "id": "G05_EXTRACTION-02",
+          "subject": "record alice:7 ",
+          "expected_rule": "NESTED",
+          "expected_record": {
+            "user": {
+              "name": "alice",
+              "id": 7
+            }
+          },
+          "eligible_rules": [
+            "NESTED"
+          ]
+        },
+        {
+          "id": "G05_EXTRACTION-03",
+          "subject": "record alice:7",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "G05_EXTRACTION-04",
+          "subject": "dup a:a",
+          "expected_rule": "DUPLICATE",
+          "expected_record": {
+            "x": "a"
+          },
+          "eligible_rules": [
+            "DUPLICATE"
+          ]
+        },
+        {
+          "id": "G05_EXTRACTION-05",
+          "subject": "dup a:b",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "G05_EXTRACTION-06",
+          "subject": "dup :",
+          "expected_rule": "DUPLICATE",
+          "expected_record": {
+            "x": ""
+          },
+          "eligible_rules": [
+            "DUPLICATE"
+          ]
+        },
+        {
+          "id": "G05_EXTRACTION-07",
+          "subject": "shape a b",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "G05_EXTRACTION-08",
+          "subject": "convert 12x",
+          "expected_rule": "CONVERT",
+          "expected_record": {
+            "n": 1,
+            "tail": "2x"
+          },
+          "note": "Initial empty conversion fails; resume native matching.",
+          "eligible_rules": [
+            "CONVERT"
+          ]
+        },
+        {
+          "id": "G05_EXTRACTION-09",
+          "subject": "convert x",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "G05_EXTRACTION-10",
+          "subject": "ping",
+          "expected_rule": "EMPTY_RECORD",
+          "expected_record": {},
+          "eligible_rules": [
+            "EMPTY_RECORD"
+          ]
+        },
+        {
+          "id": "G05_EXTRACTION-11",
+          "subject": "pingx",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "G06_CONTEXT",
+      "origin": "Project extension: original subject context, Unicode, escaped punctuation, tabs and literal constraints.",
+      "definitions": {},
+      "rules": {
+        "LOOKBEHIND": "x%{AFTER_X:value}",
+        "UNICODE": "user=%{UNICODE_WORD:name}\\tcode=%{UINT:code:int}",
+        "PUNCT": "code\\[%{UINT:n:int}\\]",
+        "NATIVE": "state=(?<status>ok|fail)"
+      },
+      "graph_checks": [
+        "Regex sees original subject and offsets. Preserve escaped punctuation and tabs; no implicit whitespace skipping."
+      ],
+      "cases": [
+        {
+          "id": "G06_CONTEXT-01",
+          "subject": "xa",
+          "expected_rule": "LOOKBEHIND",
+          "expected_record": {
+            "value": "a"
+          },
+          "eligible_rules": [
+            "LOOKBEHIND"
+          ]
+        },
+        {
+          "id": "G06_CONTEXT-02",
+          "subject": "ya",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "G06_CONTEXT-03",
+          "subject": "user=Žaneta\tcode=7",
+          "expected_rule": "UNICODE",
+          "expected_record": {
+            "name": "Žaneta",
+            "code": 7
+          },
+          "eligible_rules": [
+            "UNICODE"
+          ]
+        },
+        {
+          "id": "G06_CONTEXT-04",
+          "subject": "user=Žaneta code=7",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "G06_CONTEXT-05",
+          "subject": "code[12]",
+          "expected_rule": "PUNCT",
+          "expected_record": {
+            "n": 12
+          },
+          "eligible_rules": [
+            "PUNCT"
+          ]
+        },
+        {
+          "id": "G06_CONTEXT-06",
+          "subject": "code12",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "G06_CONTEXT-07",
+          "subject": "state=ok",
+          "expected_rule": "NATIVE",
+          "expected_record": {
+            "status": "ok"
+          },
+          "eligible_rules": [
+            "NATIVE"
+          ]
+        },
+        {
+          "id": "G06_CONTEXT-08",
+          "subject": "state=unknown",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    },
+    {
+      "id": "G07_SEMISTRUCTURED",
+      "origin": "Thesis §4.3.2 concept, synthetic fixed CSV-like subset (not a general CSV parser).",
+      "definitions": {},
+      "rules": {
+        "CSV": "csv %{CSV_FIELD:first},%{QUOTED:second},%{CSV_FIELD:third}"
+      },
+      "graph_checks": [
+        "Quotes retained by fixture definition; embedded comma not a field delimiter inside quoted motif. No claim of full CSV support."
+      ],
+      "cases": [
+        {
+          "id": "G07_SEMISTRUCTURED-01",
+          "subject": "csv a,\"b,c\",d",
+          "expected_rule": "CSV",
+          "expected_record": {
+            "first": "a",
+            "second": "\"b,c\"",
+            "third": "d"
+          },
+          "eligible_rules": [
+            "CSV"
+          ]
+        },
+        {
+          "id": "G07_SEMISTRUCTURED-02",
+          "subject": "csv ,\"\",",
+          "expected_rule": "CSV",
+          "expected_record": {
+            "first": "",
+            "second": "\"\"",
+            "third": ""
+          },
+          "eligible_rules": [
+            "CSV"
+          ]
+        },
+        {
+          "id": "G07_SEMISTRUCTURED-03",
+          "subject": "csv a,b,c",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        },
+        {
+          "id": "G07_SEMISTRUCTURED-04",
+          "subject": "csv a,\"b,c\",d,e",
+          "expected_rule": null,
+          "expected_record": null,
+          "eligible_rules": []
+        }
+      ]
+    }
+  ],
+  "invalid_grammars": [
+    {
+      "id": "I01_UNDEFINED",
+      "definitions": {},
+      "rules": {
+        "BAD": "%{DOES_NOT_EXIST:x}"
+      },
+      "expected": "build_error"
+    },
+    {
+      "id": "I02_CYCLE",
+      "definitions": {
+        "CYCLE_A": "%{CYCLE_B}",
+        "CYCLE_B": "%{CYCLE_A}"
+      },
+      "rules": {
+        "BAD": "%{CYCLE_A:x}"
+      },
+      "expected": "build_error"
+    },
+    {
+      "id": "I03_BAD_REGEX",
+      "definitions": {
+        "BROKEN": "("
+      },
+      "rules": {
+        "BAD": "%{BROKEN:x}"
+      },
+      "expected": "build_error"
+    }
+  ]
+}

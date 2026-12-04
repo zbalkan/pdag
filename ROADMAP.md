@@ -36,6 +36,10 @@ Work on the existing branch in independently qualified changes. Update this docu
 
 C00 is completed by this documentation update; C01 is next. C02–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
 
+## Canonical grammar fixture
+
+[Data-only fixture](tests/fixtures/canonical_pdag/normalization-grammar.json) and [qualification guide](tests/fixtures/canonical_pdag/README.md) are permanent, untimed correctness evidence, separate from Zeek and performance experiments. The 13 groups contain 34 explicit entrypoints, 81 subjects (48 successful, 33 rejected, five ambiguous among successful), and three invalid grammars. Common and group definitions are reusable, including capture-bearing definitions. The independent fixture expansion and compiler expansion are compared through the complete-rule reference for exact typed records and eligible rule sets. This initial test does not qualify combined-rule traversal, motif sharing, precedence, compaction, resource bounds or concurrency; these remain C02/C04-C07 obligations. C05/C06/C07 must assert the fixture's exact golden winner, not merely membership in the eligible set, and check shared executable transitions and permutation invariance. T03 reconvergence and literal compaction remain optional per ADR; do not mark unavailable structural checks as passed. No change to accepted priority or traversal policy.
+
 ## Required regression coverage
 
 | Area | Cases |
