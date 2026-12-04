@@ -32,7 +32,7 @@ class Edge:
 
 @dataclass(frozen=True, slots=True)
 class Node:
-    accepting: bool
+    accepting: tuple[str, ...]
     edges: tuple[Edge, ...]
 
 
@@ -64,10 +64,15 @@ class NormalizationGraph:
     nodes: tuple[Node, ...]
 
     def normalize(self, text: str) -> dict | None:
-        """Return the first complete, successfully materialized path.
+        """Return the record, preserving the existing record-only interface."""
+        result = self.normalize_with_rule(text)
+        return None if result is None else result[1]
 
-        The stack retains iterators, rather than eagerly evaluating siblings.
-        Acceptance at a fully consumed node precedes zero-width continuations.
+    def normalize_with_rule(self, text: str) -> tuple[str, dict] | None:
+        """Explore ordered candidates before accepting the current terminal.
+
+        Retain each frame's extraction state and lazy candidate iterator.
+        Canonical rule-name order resolves identical-path terminal ties.
         """
         def alternatives(node_id: int, offset: int) -> Iterator[tuple[int, Candidate]]:
             for edge in self.nodes[node_id].edges:
@@ -76,29 +81,26 @@ class NormalizationGraph:
                         raise ValueError("Matcher returned an invalid input endpoint")
                     yield edge.target, candidate
 
-        # Each frame retains its original extraction state. A failed
-        # continuation cannot mutate the state of its parent or its siblings.
         stack: list[tuple[int, int, tuple[Assignment, ...],
-                          Iterator[tuple[int, Candidate]]]] = []
-        node_id, offset, assignments = 0, 0, ()
-        while True:
-            if self.nodes[node_id].accepting and offset == len(text):
+                          Iterator[tuple[int, Candidate]]]] = [(0, 0, (), alternatives(0, 0))]
+        while stack:
+            node_id, offset, assignments, remaining = stack[-1]
+            step = next(remaining, None)
+            if step is not None:
+                target, candidate = step
+                stack.append((target, candidate.end,
+                              assignments + candidate.assignments,
+                              alternatives(target, candidate.end)))
+                continue
+
+            # Exhaust children first, then consider this frame's terminal.
+            accepting = self.nodes[node_id].accepting
+            if accepting and offset == len(text):
                 record = materialize(assignments)
                 if record is not None:
-                    return record
-            stack.append((node_id, offset, assignments, alternatives(node_id, offset)))
-            while stack:
-                _, _, previous, remaining = stack[-1]
-                next_step = next(remaining, None)
-                if next_step is None:
-                    stack.pop()
-                    continue
-                node_id, candidate = next_step
-                offset = candidate.end
-                assignments = previous + candidate.assignments
-                break
-            else:
-                return None
+                    return accepting[0], record
+            stack.pop()
+        return None
 
 
 class GraphBuilder:
@@ -106,22 +108,24 @@ class GraphBuilder:
 
     def __init__(self):
         self._edges: list[list[Edge]] = [[]]
-        self._accepting: set[int] = set()
+        self._accepting: dict[int, set[str]] = {}
 
-    def add_node(self, accepting: bool = False) -> int:
+    def add_node(self, rule: str | None = None) -> int:
         node = len(self._edges)
         self._edges.append([])
-        if accepting:
-            self._accepting.add(node)
+        if rule is not None:
+            self.mark_accepting(node, rule)
         return node
 
     def _check_node(self, node: int) -> None:
         if not 0 <= node < len(self._edges):
             raise ValueError(f"Invalid graph node: {node}")
 
-    def mark_accepting(self, node: int) -> None:
+    def mark_accepting(self, node: int, rule: str) -> None:
         self._check_node(node)
-        self._accepting.add(node)
+        if not isinstance(rule, str) or not rule.strip():
+            raise ValueError("An accepting rule identity is required")
+        self._accepting.setdefault(node, set()).add(rule)
 
     def add_edge(self, source: int, edge: Edge) -> None:
         self._check_node(source)
@@ -150,7 +154,7 @@ class GraphBuilder:
         if visited != len(self._edges):
             raise ValueError("Parse graph contains a cycle")
         return NormalizationGraph(tuple(
-            Node(i in self._accepting,
+            Node(tuple(sorted(self._accepting.get(i, ()))),
                  tuple(sorted(edges, key=lambda e: (-e.priority, e.order_key))))
             for i, edges in enumerate(self._edges)
         ))

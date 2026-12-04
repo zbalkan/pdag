@@ -12,14 +12,14 @@ class CompositeTests(unittest.TestCase):
                     "(?<value>" + motif + "):tail", (Capture("value", ("value",)),)
                 )
                 builder = GraphBuilder()
-                end = builder.add_node(accepting=True)
+                end = builder.add_node(rule="end")
                 builder.add_edge(0, Edge(end, 1, ("composite",), matcher))
                 self.assertEqual(builder.freeze().normalize("abc:tail"), {"value": "abc"})
 
     def test_original_subject_context(self):
         builder = GraphBuilder()
         suffix = builder.add_node()
-        end = builder.add_node(accepting=True)
+        end = builder.add_node(rule="end")
         builder.add_edge(0, Edge(suffix, 1, ("literal",), literal_matcher("x")))
         builder.add_edge(suffix, Edge(end, 1, ("lookbehind",),
                                      terminal_regex_matcher(r"(?<=x)(?<word>abc)",
@@ -27,7 +27,7 @@ class CompositeTests(unittest.TestCase):
         self.assertEqual(builder.freeze().normalize("xabc"), {"word": "abc"})
         builder = GraphBuilder()
         suffix = builder.add_node()
-        end = builder.add_node(accepting=True)
+        end = builder.add_node(rule="end")
         builder.add_edge(0, Edge(suffix, 1, ("literal",), literal_matcher("x")))
         builder.add_edge(suffix, Edge(end, 1, ("word",),
                                      terminal_regex_matcher(r"\b\w+\b")))
@@ -35,7 +35,7 @@ class CompositeTests(unittest.TestCase):
 
     def test_conversion_failure_allows_alternative(self):
         builder = GraphBuilder()
-        end = builder.add_node(accepting=True)
+        end = builder.add_node(rule="end")
         for priority, conversion in ((2, "int"), (1, "string")):
             matcher = terminal_regex_matcher(
                 "(?<value>.+)", (Capture("value", ("source", "port"), conversion),)

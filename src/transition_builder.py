@@ -115,7 +115,7 @@ def build_prefix_graph(
             record(node, Edge(target, 0, ("literal", char),
                               literal_matcher(char)), rule)
             node = target
-        target = builder.add_node(accepting=True)
+        target = builder.add_node(rule=rule.name)
         record(node, Edge(target, 0, ("terminal", rule.name),
                           terminal_regex_matcher(suffix, rule.captures)), rule)
 
