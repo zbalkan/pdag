@@ -17,7 +17,7 @@ from test_zeek_motif_pilot import Pilot, fixtures, record_key
 # Restrict the atomic body to ordinary ASCII character classes, literals,
 # noncapturing groups, alternation and simple quantifiers. Reject options,
 # references, assertions, verbs, escapes and named captures inside the body.
-TOKEN = re.compile(r"\[[A-Za-z0-9.+-]+\]|\(\?:|[A-Za-z0-9.+*?|()-]")
+TOKEN = re.compile(r"\[[A-Za-z0-9.+-]+\]|\\\.|\(\?:|\((?!\?)|[A-Za-z0-9.+*?|)-]")
 WRAPPER = re.compile(r"\(\?:|\(\?<g[0-9]+>")
 LOOKBEHIND = re.compile(r"\(\?<!\[[A-Za-z0-9.+-]+\]\)")
 
@@ -121,7 +121,7 @@ class AtomicEnvelopeTests(unittest.TestCase):
             if atomic_envelope(source):
                 probe = AtomicProbe(source)
                 qualified[key] = (motif.probe, probe)
-        self.assertTrue(qualified)
+        self.assertEqual(set(qualified), {("motif", "%{NUMBER:timestamp}")})
         def mode(direct):
             for key, (original, probe) in qualified.items():
                 probe.invoke = probe.direct
