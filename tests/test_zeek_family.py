@@ -26,6 +26,7 @@ class FamilyPilot(Pilot):
         self.oracle = {}
         self.paths = {}
         self.motifs = {}
+        self.parts = {}
         for name in ENTRYPOINTS:
             compiled = compiler.compile_rule(name, jit=False)
             self.oracle[name] = CompleteRule(compiled.source, compiled.captures, jit=False)
@@ -36,6 +37,7 @@ class FamilyPilot(Pilot):
                 path.extend((key, ("literal", "\t")))
                 remaining = remaining[token.end()+2:]
             key = ("suffix", name)
+            self.parts[key] = remaining
             path.append(key)
             self.paths[name] = tuple(path)
             for key in path:

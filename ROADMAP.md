@@ -5,7 +5,7 @@ Design contract: [Architecture and decisions](docs/adr/0001-deterministic-normal
 
 ## Current checkpoint
 
-Latest qualified baseline: [94e9044](https://github.com/zbalkan/pdag/commit/94e9044fb9dfd22981ea5faf14fec4ca21f04202), [CI 47411890390](https://github.com/zbalkan/pdag/actions/runs/47411890390), 100 tests per OS (300 executions), all 171 base and 191 complex definitions retained. This is component and scoped experimental qualification, not public runtime readiness. Post-C02 review corrections are in qualification.
+Latest qualified baseline: [f390de9](https://github.com/zbalkan/pdag/commit/f390de941d0521b5f730e58aff6618ce404132c5), [CI 47434279073](https://github.com/zbalkan/pdag/actions/runs/47434279073), 107 tests per OS (321 executions), all 171 base and 191 complex definitions retained. C02 and post-review corrections are qualified. C03 registry implementation is in qualification; public runtime remains unqualified.
 
 | Component | State |
 |---|---|
@@ -34,11 +34,15 @@ Work on the existing branch in independently qualified changes. Update this docu
 | C08 | Integrate the replacement into GrokLogNorm, qualify the public contract and remove superseded runtime and dependencies when no longer used. Complete NetworkX removal after loader migration and qualified replacement of the legacy PDAG. Preserve baseline and regression evidence. | P05/P10, R06/R08 |
 | C09 | Performance qualification after correctness: compare sequential whole-rule PCRE2, independent motif paths, literal-prefix control, shared motif paths with simple ordering and registry ordering under equivalent winner/extraction contracts. Measure compilation, memory, throughput/latency and actual work counts separately. Evaluate optional literal compaction and other changes only if justified. | P09, R05/R07; F15 |
 
-C00 and C01 are complete (C01: [47381652975](https://github.com/zbalkan/pdag/actions/runs/47381652975), 93 tests per OS). C02 passed its scoped qualification ([47411890390](https://github.com/zbalkan/pdag/actions/runs/47411890390)); post-review corrections must pass before C03. C03–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
+C00 and C01 are complete (C01: [47381652975](https://github.com/zbalkan/pdag/actions/runs/47381652975), 93 tests per OS). C02 and post-review corrections passed ([47411890390](https://github.com/zbalkan/pdag/actions/runs/47411890390), [47434279073](https://github.com/zbalkan/pdag/actions/runs/47434279073)). C03 implementation is in qualification; C04–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
 
 ## Post-C02 review corrections
 
-Before C03, qualify direct Unicode predicate witnesses, the fixed integer conversion budget and resource error, Q03 eligible-class override order, native field-path validation, definition-file parsing, legacy loader diagnostics and canonical invalid-grammar checks. Keep the loader's existing return contract until unified initialization error handling in C03/C08. No proof grammar expansion. Optional reachability checks, benchmark-harness relocation and stronger CI artifact pinning are not immediate gates; revisit only with demonstrated value. C04/C07 still require integrated resource and error qualification; C09 retains performance work.
+Qualified in [47434124838](https://github.com/zbalkan/pdag/actions/runs/47434124838) and [47434279073](https://github.com/zbalkan/pdag/actions/runs/47434279073): direct Unicode predicate witnesses, fixed integer conversion budget and resource error, Q03 eligible-class override order, native field-path validation, definition-file parsing, legacy loader diagnostics and canonical invalid-grammar checks. The replacement registry exposes InvalidRulebaseError; the legacy loader/runtime interface remains until C08. No proof grammar expansion. Optional reachability checks, benchmark-harness relocation and stronger CI artifact pinning are not immediate gates; revisit only with demonstrated value. C04/C07 still require integrated resource and error qualification; C09 retains performance work.
+
+## C03 registry qualification
+
+The replacement registry compiles every supplied definition and generated composite through GrokRuleCompiler, records actual compilation roles and explicit entrypoints, retains raw and expanded executable sources plus extraction metadata, and projects named extraction groups from validated expanded sources for textual language comparison. It computes ranks once for the supplied inventory, including raw definitions for isolated-union checks, then publishes read-only entries. Generated composites are supplied by the caller until C05 implements decomposition. C03 does not establish contextual dominance or production traversal. C06 must assign final ranks after actual decomposition has supplied all generated motifs. The existing family pilot exercises the registry but remains a research graph.
 
 ## NetworkX replacement (staged dependency retirement)
 
@@ -88,7 +92,7 @@ All results below are historical and revision-specific. Run links retain the det
 | C02 loader | [47411890390](https://github.com/zbalkan/pdag/actions/runs/47411890390): 100 tests per OS; deterministic dependency loading, cycle/undefined/duplicate rejection and expansion bounds. 191/191 complex definitions compiled. |
 | M25 registry ordering | [47372717736](https://github.com/zbalkan/pdag/actions/runs/47372717736): 88 tests per OS; 44 cases, 16 ambiguous, three reordered nodes, zero changed results; 15 registry keys/14 ranks. Does not independently prove desired winners or full registry specificity. |
 
-M24/M25 share compiler expansion with their reference, so they qualify traversal relative to that expansion. M25 uses instrumented composite sources, does not pass raw_patterns for union proofs and labels reusable complex host definitions as base; correct these in C03/C06 rather than treating experimental ranks as a production contract. Whole-rule calls and motif calls are not equal-cost units. Shared CI timings are diagnostic, not representative throughput.
+M24/M25 share compiler expansion with their reference, so they qualify traversal relative to that expansion. Historical M25 used instrumented composite sources, omitted raw_patterns and mislabelled reusable complex host definitions. C03 replaces that registry with the actual registry, including all definitions and generated family suffixes; production graph integration and independent winners remain C05–C07. Whole-rule calls and motif calls are not equal-cost units. Shared CI timings are diagnostic, not representative throughput.
 
 ## Historical source findings and traceability
 

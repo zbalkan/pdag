@@ -1,4 +1,4 @@
-"""M25: registry-derived immutable adjacency in the scoped family pilot.
+"""C03: apply the actual registry to the existing M25 family pilot.
 
 Ranks belong to motif definitions, not capture destinations or graph nodes.
 Composite suffixes have their own registry entries. Unsupported language
@@ -8,9 +8,8 @@ from dataclasses import replace
 import json
 import unittest
 
-from grok_rule_compiler import GrokRuleCompiler
+from motif_registry import load_registry
 from priority import PriorityIndex
-from rule_loader import RuleLoader
 from test_zeek_family import FamilyPilot, ENTRYPOINTS
 from test_zeek_motif_pilot import ROOT, fixtures, record_key
 
@@ -18,34 +17,15 @@ from test_zeek_motif_pilot import ROOT, fixtures, record_key
 def registry_key(key):
     kind, value = key
     if kind == "motif":
-        return "base:" + value[2:-1].split(":", 1)[0]
+        return value[2:-1].split(":", 1)[0]
     if kind == "suffix":
-        return "composite:" + value
+        return "M25_SUFFIX_" + value
     raise ValueError(key)
 
 
 def build_registry(pilot):
-    loader = RuleLoader(str(ROOT / "patterns"), False)
-    base, complex_rules = loader.load()
-    if loader.errors:
-        raise AssertionError(loader.errors)
-    sources = {}
-    for key, motif in pilot.motifs.items():
-        name = registry_key(key)
-        if name in sources:
-            continue
-        if key[0] == "motif":
-            synthetic = "M25_REGISTRY_FRAGMENT"
-            if synthetic in base or synthetic in complex_rules:
-                raise AssertionError("Synthetic name collision")
-            compiler = GrokRuleCompiler(base, complex_rules | {
-                synthetic: "%{" + name.split(":", 1)[1] + "}"})
-            sources[name] = compiler.compile_rule(synthetic, jit=False).source
-        else:
-            # Keep exact compiled expression, including assertions and captures.
-            # Do not infer language relations by deleting regex syntax.
-            sources[name] = motif.probe.pattern.pattern
-    return sources
+    generated = {registry_key(key): source for key, source in pilot.parts.items()}
+    return load_registry(str(ROOT / "patterns"), ENTRYPOINTS, generated=generated)
 
 
 def order_graph(nodes, ranks):
@@ -60,10 +40,19 @@ def order_graph(nodes, ranks):
 class RegistryPriorityTests(unittest.TestCase):
     def test_family_registry(self):
         pilot = FamilyPilot()
-        sources = build_registry(pilot)
-        ranks = PriorityIndex().bulk_build(sources)
-        self.assertEqual(ranks, PriorityIndex().bulk_build(
-            dict(reversed(tuple(sources.items())))))
+        registry = build_registry(pilot)
+        self.assertEqual(registry.entrypoints, ENTRYPOINTS)
+        self.assertEqual(sum(m.role == "base" for m in registry.entries.values()), 171)
+        self.assertEqual(sum(m.role == "complex" for m in registry.entries.values()), 191)
+        self.assertEqual(sum(m.role == "composite" for m in registry.entries.values()), 8)
+        self.assertEqual(registry.entries["ZEEK_FILES_RX_HOSTS"].role, "complex")
+        self.assertEqual(registry.entries["ZEEK_FILES_TX_HOSTS"].role, "complex")
+        for key in pilot.parts:
+            motif = registry.entries[registry_key(key)]
+            self.assertEqual(pilot.motifs[key].probe.pattern.pattern,
+                             "(?:(?:" + motif.compiled.source + r")\z)(?C1)")
+            self.assertNotIn("(?C1)", motif.semantic_source)
+        ranks = {name: motif.rank for name, motif in registry.entries.items()}
         ordered = order_graph(pilot.shared, ranks)
         self.assertEqual(ordered, order_graph(ordered, ranks))
         self.assertEqual(ordered, order_graph(
@@ -88,8 +77,10 @@ class RegistryPriorityTests(unittest.TestCase):
                 self.assertIsNone(actual)
             ambiguous += len(expected) > 1
             changed += record_key(actual) != record_key(previous)
-        print("M25_REGISTRY " + json.dumps({
-            "ranks": ranks, "nodes": len(ordered),
+        print("C03_FAMILY_REGISTRY " + json.dumps({
+            "registry_entries": len(ranks),
+            "ranks": {name: ranks[name] for name in sorted({registry_key(k) for k in pilot.motifs})},
+            "nodes": len(ordered),
             "reordered_nodes": sum(a.edges != b.edges for a,b in zip(pilot.shared, ordered)),
             "ambiguous": ambiguous, "changed_results": changed}), flush=True)
 

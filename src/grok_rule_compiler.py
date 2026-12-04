@@ -1,7 +1,8 @@
 """Expand Grok rules into complete PCRE2 expressions before graph construction.
 
-The existing classifier decides which definitions are base motifs and rules.
-This compiler does not split expressions or choose inter-rule precedence.
+The classifier distinguishes base and complex definitions; entrypoints are
+selected independently. This compiler does not split expressions or choose
+inter-rule precedence.
 Capture references and other constructs that cannot be safely relocated are
 rejected rather than silently rewritten into a different language.
 """
@@ -83,6 +84,34 @@ def _class_end(source: str, i: int) -> int:
         else:
             j += 1
     raise ValueError("Unterminated regex character class")
+
+
+def semantic_source(source: str) -> str:
+    """Project extraction groups from a validated, expanded compiler source.
+
+    Capture references, conditionals and capture-dependent constructs are
+    excluded by the compiler. Preserve all other regex syntax, including
+    options and lexical islands. This is a textual-language proof input,
+    not an executable extraction expression or a decomposition proof.
+    """
+    parts = []
+    i = 0
+    while i < len(source):
+        if source[i] == "\\":
+            end = _escape_end(source, i)
+        elif source[i] == "[":
+            end = _class_end(source, i)
+        elif source.startswith("(?#", i):
+            end = source.index(")", i + 3) + 1
+        elif (capture := _NATIVE.match(source, i)) is not None:
+            parts.append("(?:")
+            i = capture.end()
+            continue
+        else:
+            end = i + 1
+        parts.append(source[i:end])
+        i = end
+    return "".join(parts)
 
 
 class GrokRuleCompiler:
