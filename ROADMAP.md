@@ -25,16 +25,28 @@ Work on the existing branch in independently qualified changes. Update this docu
 |---|---|---|
 | C00 | Reconcile accepted Q01–Q05 and A01–A10, document actual current state and evidence. | R00; this consolidation |
 | C01 | Correct graph traversal and acceptance. Child-first, edge-priority, candidate-first DFS; internal accepting identities and deterministic identical-path policy; empty record distinct from failure; nullable child succeeds or falls back to terminal. Tests for parallel edges, topology, offsets, transactional assignments. | P05, R03/R04; F03/F06–F10/F20; D03/D09 |
-| C02 | Validate loader and dependency graph. Deterministic enumeration, duplicate policy, significant whitespace, undefined references, linear cycle detection, depth/size budgets and explicit errors. | P07, R01; F11–F14/F21 |
+| C02 | Validate loader and dependency graph. Deterministic enumeration, duplicate policy, significant whitespace, undefined references, linear cycle detection, depth/size budgets and explicit errors. Replace NetworkX loader dependency analysis with standard-library adjacency lists and linear-time topological sorting or cycle detection. | P07, R01; F11–F14/F21 |
 | C03 | Complete reusable motif registry with actual base/complex roles, explicit entrypoints and generated composites. Preserve semantic matcher source/options and extraction metadata separately from execution instrumentation. Avoid classification by capture destination or misleading base: prefixes. | R01, A01/A06; M25 follow-up |
 | C04 | Consolidate matcher interface and continuation implementation, including selective capture extraction. Qualify native order, same-endpoint alternative captures, conversion/conflict rejection, original subject offsets, interpreted reentry and exception propagation; explicit depth, native and overall search limits and recovery. No nested JIT until separately qualified. | P06/P07, R04, M16–M21; F10/F17/F19 |
 | C05 | Implement conservative motif-first decomposition and shared construction. Preserve literals, operators, unnamed references, context and dependent expressions; keep necessary composites, reject unsupported syntax. Share only compatible transitions; use complete-rule and independent expansion fixtures. | P02/P03, R02/R03; F01–F05/F20 |
 | C06 | Integrate registry-wide ranks and immutable ordered adjacency. Verify supported inclusion/equivalence/UNKNOWN, isolated unions, override constraints, policy ties, fixed-rulebase reproducibility, actual composite sources and independent expected ambiguity winners. Do not confuse language equivalence with transition identity. | P04, R03, M25; F08/F16/F18 |
 | C07 | Integrated correctness qualification before public replacement. Explicit supported entrypoints, Gerhards examples, Zeek/Bro and representative corpus, real/synthetic malformed inputs, independent candidate-first oracle or golden cases, resource/concurrency/error contracts. Qualify supported library initialization without treating every capture-bearing definition as an entrypoint. | P08, R00.6/R06, F19; M24/M25 follow-up |
-| C08 | Integrate the replacement into GrokLogNorm, qualify the public contract and remove superseded runtime and dependencies when no longer used (including NetworkX only after loader migration). Preserve baseline and regression evidence. | P05/P10, R06/R08 |
+| C08 | Integrate the replacement into GrokLogNorm, qualify the public contract and remove superseded runtime and dependencies when no longer used. Complete NetworkX removal after loader migration and qualified replacement of the legacy PDAG. Preserve baseline and regression evidence. | P05/P10, R06/R08 |
 | C09 | Performance qualification after correctness: compare sequential whole-rule PCRE2, independent motif paths, literal-prefix control, shared motif paths with simple ordering and registry ordering under equivalent winner/extraction contracts. Measure compilation, memory, throughput/latency and actual work counts separately. Evaluate optional literal compaction and other changes only if justified. | P09, R05/R07; F15 |
 
 C00 is completed by this documentation update; C01 is next. C02–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
+
+## NetworkX replacement (staged dependency retirement)
+
+NetworkX currently serves two independent purposes: dependency analysis in `src/rule_loader.py` and the mutable legacy parsing graph in `src/pdag.py`. Replace both with specialised standard-library data structures; do not introduce another general-purpose graph dependency.
+
+| Gate | Required change and exit evidence |
+|---|---|
+| C02 | Replace loader DiGraph and exhaustive simple-cycle enumeration with adjacency lists and linear-time dependency validation/order. Test undefined references, cycles, shared dependencies and deterministic classification. Retain the package while the legacy runtime uses it. |
+| C05–C07 | Construct and qualify the specialised immutable PDAG in `src/normalization_graph.py`, including parallel transitions, priority-ordered adjacency, acyclicity, accepting identities and exact canonical fixture outcomes. No separate legacy graph rewrite. |
+| C08 | Switch the public runtime to the qualified replacement, remove obsolete legacy graph code, audit repository imports and dependency declarations, remove NetworkX from dependency metadata and any applicable lockfiles, and qualify clean installation, dependency consistency and full cross-platform regression without NetworkX. |
+
+The rationale is correctness, appropriate data structures and reduced dependency footprint, not an unmeasured performance claim. Retain historical evidence; performance comparison remains C09. No gate is closed by this documentation change.
 
 ## Canonical grammar fixture
 
