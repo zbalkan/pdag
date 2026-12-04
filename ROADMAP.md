@@ -1,0 +1,82 @@
+# PDAG — Roadmap and qualification
+
+As of 2026-12-04. Authoritative development branch: `feat/deterministic-normalization`.
+Design contract: [Architecture and decisions](docs/adr/0001-deterministic-normalization.md).
+
+## Current checkpoint
+
+Reviewed implementation [ef1eda3](https://github.com/zbalkan/pdag/commit/ef1eda3d7bde0d5ab5c9ffc050e22a700dc76e1c); [CI 47372717736](https://github.com/zbalkan/pdag/actions/runs/47372717736) passed 88 tests each on Linux, Windows and macOS (264 executions). This is component and scoped experimental qualification, not public runtime readiness.
+
+| Component | State |
+|---|---|
+| Public GrokLogNorm | Legacy NetworkX runtime; unqualified |
+| Whole-rule reference and Grok compiler | Qualified supported subset |
+| Immutable graph / literal-prefix builder | Qualified primitives and control; terminal-first contract needs correction |
+| PriorityIndex | Bounded proof and deterministic policy qualified in restricted scope; general registry/composite integration pending |
+| Continuation matcher | Interpreted experimental feasibility established; production resource bounds pending |
+| Motif-oriented construction | Eight-rule research harness qualified; general decomposition and builder pending |
+| Registry-derived adjacency | M25 experimental ordering passed; independent ambiguity-winner oracle pending |
+
+## Ordered completion gates
+
+Work on the existing branch in independently qualified changes. Update this document as gates close; do not generate a new report per experiment. No new issue, PR, branch or merge without approval. Previous P/R/M identifiers below preserve traceability; this sequence consolidates rather than discards their outstanding requirements.
+
+| Gate | Work and exit evidence | Traceability |
+|---|---|---|
+| C00 | Reconcile accepted Q01–Q05 and A01–A10, document actual current state and evidence. | R00; this consolidation |
+| C01 | Correct graph traversal and acceptance. Child-first, edge-priority, candidate-first DFS; internal accepting identities and deterministic identical-path policy; empty record distinct from failure; nullable child succeeds or falls back to terminal. Tests for parallel edges, topology, offsets, transactional assignments. | P05, R03/R04; F03/F06–F10/F20; D03/D09 |
+| C02 | Validate loader and dependency graph. Deterministic enumeration, duplicate policy, significant whitespace, undefined references, linear cycle detection, depth/size budgets and explicit errors. | P07, R01; F11–F14/F21 |
+| C03 | Complete reusable motif registry with actual base/complex roles, explicit entrypoints and generated composites. Preserve semantic matcher source/options and extraction metadata separately from execution instrumentation. Avoid classification by capture destination or misleading base: prefixes. | R01, A01/A06; M25 follow-up |
+| C04 | Consolidate matcher interface and continuation implementation, including selective capture extraction. Qualify native order, same-endpoint alternative captures, conversion/conflict rejection, original subject offsets, interpreted reentry and exception propagation; explicit depth, native and overall search limits and recovery. No nested JIT until separately qualified. | P06/P07, R04, M16–M21; F10/F17/F19 |
+| C05 | Implement conservative motif-first decomposition and shared construction. Preserve literals, operators, unnamed references, context and dependent expressions; keep necessary composites, reject unsupported syntax. Share only compatible transitions; use complete-rule and independent expansion fixtures. | P02/P03, R02/R03; F01–F05/F20 |
+| C06 | Integrate registry-wide ranks and immutable ordered adjacency. Verify supported inclusion/equivalence/UNKNOWN, isolated unions, override constraints, policy ties, fixed-rulebase reproducibility, actual composite sources and independent expected ambiguity winners. Do not confuse language equivalence with transition identity. | P04, R03, M25; F08/F16/F18 |
+| C07 | Integrated correctness qualification before public replacement. Explicit supported entrypoints, Gerhards examples, Zeek/Bro and representative corpus, real/synthetic malformed inputs, independent candidate-first oracle or golden cases, resource/concurrency/error contracts. Qualify supported library initialization without treating every capture-bearing definition as an entrypoint. | P08, R00.6/R06, F19; M24/M25 follow-up |
+| C08 | Integrate the replacement into GrokLogNorm, qualify the public contract and remove superseded runtime and dependencies when no longer used (including NetworkX only after loader migration). Preserve baseline and regression evidence. | P05/P10, R06/R08 |
+| C09 | Performance qualification after correctness: compare sequential whole-rule PCRE2, independent motif paths, literal-prefix control, shared motif paths with simple ordering and registry ordering under equivalent winner/extraction contracts. Measure compilation, memory, throughput/latency and actual work counts separately. Evaluate optional literal compaction and other changes only if justified. | P09, R05/R07; F15 |
+
+C00 is completed by this documentation update; C01 is next. C02–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
+
+## Required regression coverage
+
+| Area | Cases |
+|---|---|
+| Graph / terminal | Same field with different matcher; same matcher with different extraction/conversion; shared compatible prefix; parallel edges; cycle rejection; accepting nonleaf; nullable child; failed child; identical paths with distinct rule identities; successful empty record |
+| Compiler / loader | Exact literals and whitespace; significant trailing spaces; unnamed and nested references; capture annotations; malformed/duplicate/undefined/cyclic definitions; lexical islands; bounded expansion; unsupported options |
+| Native candidates | Greedy/lazy DATA followed by END; adjacent variable-width fields; equal-endpoint different captures; atomic/possessive expressions; alternation; nullable matches; missing versus empty; contextual assertions and Unicode offsets |
+| Extraction | Typed conversions, nested paths, identical repeated assignments, value and shape conflicts, no failed-path leakage, alternate candidate recovery |
+| Precedence | Verified inclusion, equivalence, UNKNOWN, isolated union, conflicting overrides, canonical ties, input-order independence and independent golden ambiguity winners; unsupported contextual relations not inferred |
+| Resources | Invalid rulebase, no match, rejected extraction, resource exhaustion, engine error, state recovery, concurrency, depth and native limits; no silent failure conversion |
+
+## Qualification evidence
+
+All results below are historical and revision-specific. Run links retain the detailed observations; no new tests were executed by documentation consolidation.
+
+| Experiment | Evidence and conclusion |
+|---|---|
+| Early registry / graph | [46989046526](https://github.com/zbalkan/pdag/actions/runs/46989046526): 171 base motifs, ten reference precedence pairs; eight automatic strict proofs plus two isolated-union inclusions with independent witnesses, ten correct. Restricted proof grammar only. |
+| P01 reference | [47052365225](https://github.com/zbalkan/pdag/actions/runs/47052365225): complete-rule extraction oracle with terminal callout, independent fixtures. |
+| P02 compiler | [47055575932](https://github.com/zbalkan/pdag/actions/runs/47055575932): supported whole-rule Grok subset qualified. |
+| P03 literal control | [47109437496](https://github.com/zbalkan/pdag/actions/runs/47109437496): conservative prefix trie and composite suffixes. |
+| P04 composite control | [47127176095](https://github.com/zbalkan/pdag/actions/runs/47127176095): 191 complex definitions compiled, 521 nodes/520 edges, seven branching nodes, one reordered adjacency; two DISJOINT proof calls, no strict proofs, five supported and 192 unsupported grammar-build attempts. Local HTTPD annotation correction retained. Not evidence of motif sharing or general precedence. |
+| M16–M19 continuation | [47218842836](https://github.com/zbalkan/pdag/actions/runs/47218842836): 79 tests per OS; pcre2 0.7.1/native 10.47 interpreted reentry, candidate order, Unicode, abort and concurrency tested. Eager/replay/continuation comparison favours continuation for early success without replay's repeated work. Application budgets tested, native limits not qualified; no nested JIT claim. |
+| M20 motif sharing | [47219562085](https://github.com/zbalkan/pdag/actions/runs/47219562085): 80 tests per OS, 44 cases, 32 matched/12 rejected/0 ambiguous; 31→17 nodes, same nine matcher entries; DNS calls 324→108, events 660→96; rejected calls 124→62. Not general latency superiority over whole-rule PCRE2. |
+| M21 selective capture | [47292229463](https://github.com/zbalkan/pdag/actions/runs/47292229463): 82 tests per OS; 44 cases equal; IP retrieval 76→1 per candidate, typical connection retrievals 173→23. Retain; production integration pending. |
+| M22 atomic envelope | [47319613935](https://github.com/zbalkan/pdag/actions/runs/47319613935): 84 tests per OS, 44 equal cases, only timestamp matcher qualified; marginal/inconsistent benefit. Defer. |
+| M23 rejection profile | [47324061706](https://github.com/zbalkan/pdag/actions/runs/47324061706): 85 tests per OS; shared rejected cohort 62 matcher calls, 208 candidates, 1,708 capture retrievals, 1,520 from IP; NOTSPACE 108 candidate events. Diagnostic profile, not native cost attribution. M23A deferred. |
+| M24 eight-entrypoint family | [47370227194](https://github.com/zbalkan/pdag/actions/runs/47370227194): 86 tests per OS; 48 cases, 20 ambiguous, 12 rejected; 105→31 nodes, 19 matcher entries. Isolated path/selected record checks pass. |
+| M25 registry ordering | [47372717736](https://github.com/zbalkan/pdag/actions/runs/47372717736): 88 tests per OS; 44 cases, 16 ambiguous, three reordered nodes, zero changed results; 15 registry keys/14 ranks. Does not independently prove desired winners or full registry specificity. |
+
+M24/M25 share compiler expansion with their reference, so they qualify traversal relative to that expansion. M25 uses instrumented composite sources, does not pass raw_patterns for union proofs and labels reusable complex host definitions as base; correct these in C03/C06 rather than treating experimental ranks as a production contract. Whole-rule calls and motif calls are not equal-cost units. Shared CI timings are diagnostic, not representative throughput.
+
+## Historical source findings and traceability
+
+Legacy defects F01–F10 (tokenization, whitespace, field-key sharing, slicing, mandatory fields, leaf-only acceptance, falsy success, ignored ranks, mutable topology, single-result matching) are resolved through replacement rather than separate legacy repairs. F11–F14/F21 (loader, dependency validation and bounds) remain C02; F16/F18/F20 (composite priority, stability and contextual equivalence) remain C05/C06; F17/F19 (extraction-sensitive continuation and budgets) remain C04/C07; F15 (tuple copying) is deferred unless measured need. Exact first legacy EXIM construction exception is source-supported, not independently rerun. Reference doc inaccuracies concerning ordinary literal loading, nullable motifs and terminal precedence are recorded in the architecture; no edits to the liblognorm fork are required.
+
+Pinned predecessor documents remain available without duplicating them in the current tree:
+
+- [Original qualification checkpoint (P01–P10, F01–F21, detailed proofs and corpus)](https://github.com/zbalkan/pdag/blob/ef1eda3d7bde0d5ab5c9ffc050e22a700dc76e1c/docs/qualification/deterministic-normalization-checkpoint.md)
+- [Continuation matcher qualification (M16–M19, detailed measurements and binding limits)](https://github.com/zbalkan/pdag/blob/ef1eda3d7bde0d5ab5c9ffc050e22a700dc76e1c/docs/qualification/continuation-matcher-qualification.md)
+- [Zeek motif-sharing pilot (M20, work counts and timing samples)](https://github.com/zbalkan/pdag/blob/ef1eda3d7bde0d5ab5c9ffc050e22a700dc76e1c/docs/qualification/zeek-motif-sharing-pilot.md)
+- [Original correctness-first decision (A10)](https://github.com/zbalkan/pdag/blob/ef1eda3d7bde0d5ab5c9ffc050e22a700dc76e1c/docs/qualification/correctness-first.md)
+
+Original main baseline [f6c34b09](https://github.com/zbalkan/pdag/tree/f6c34b0910a6a34aff9c2104f1e5f62263994418); experimental reference [8cf260a0](https://github.com/zbalkan/pdag/tree/8cf260a013c7442fb0fe932bd062beec31e1bcb2). Reference liblognorm revision 8b92d01d5bcc7ca742382bc6c8f2d68462956af5. Prior documentation is historical evidence, not a competing roadmap.
