@@ -42,7 +42,7 @@ class Probe:
     def dispatch(self, block):
         return self.active.get()(block)
 
-    def invoke(self, subject, offset, work, visit, skip=0):
+    def invoke(self, subject, offset, work, visit, skip=0, capture_indices=None):
         if not 0 <= offset <= len(subject):
             raise ValueError("Invalid offset")
         if work.depth >= work.max_depth:
@@ -66,7 +66,9 @@ class Probe:
                 if start != offset or not offset <= end <= len(subject):
                     raise AssertionError(("unexpected span", start, end, offset))
                 # Copy values while the native callback is active.
-                candidate = (end, block.groups())
+                groups = (block.groups() if capture_indices is None else
+                          tuple(block[i] for i in capture_indices))
+                candidate = (end, groups)
                 return (pcre2.CalloutReturn.PASS if visit(candidate)
                         else pcre2.CalloutReturn.FAIL)
             except BaseException as exc:
