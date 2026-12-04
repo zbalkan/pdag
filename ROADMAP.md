@@ -5,13 +5,13 @@ Design contract: [Architecture and decisions](docs/adr/0001-deterministic-normal
 
 ## Current checkpoint
 
-Reviewed implementation [ef1eda3](https://github.com/zbalkan/pdag/commit/ef1eda3d7bde0d5ab5c9ffc050e22a700dc76e1c); [CI 47372717736](https://github.com/zbalkan/pdag/actions/runs/47372717736) passed 88 tests each on Linux, Windows and macOS (264 executions). This is component and scoped experimental qualification, not public runtime readiness.
+Latest pre-C02 baseline: [da8d259](https://github.com/zbalkan/pdag/commit/da8d2591b003b3cda101960ca40d48320f30522f), [CI 47387286851](https://github.com/zbalkan/pdag/actions/runs/47387286851), 96 tests per OS. Earlier reviewed implementation [ef1eda3](https://github.com/zbalkan/pdag/commit/ef1eda3d7bde0d5ab5c9ffc050e22a700dc76e1c); [CI 47372717736](https://github.com/zbalkan/pdag/actions/runs/47372717736) passed 88 tests each on Linux, Windows and macOS (264 executions). This is component and scoped experimental qualification, not public runtime readiness.
 
 | Component | State |
 |---|---|
 | Public GrokLogNorm | Legacy NetworkX runtime; unqualified |
 | Whole-rule reference and Grok compiler | Qualified supported subset |
-| Immutable graph / literal-prefix builder | Qualified primitives and control; terminal-first contract needs correction |
+| Immutable graph / literal-prefix builder | Qualified child-first traversal and terminal identities; literal-prefix control |
 | PriorityIndex | Bounded proof and deterministic policy qualified in restricted scope; general registry/composite integration pending |
 | Continuation matcher | Interpreted experimental feasibility established; production resource bounds pending |
 | Motif-oriented construction | Eight-rule research harness qualified; general decomposition and builder pending |
@@ -34,7 +34,7 @@ Work on the existing branch in independently qualified changes. Update this docu
 | C08 | Integrate the replacement into GrokLogNorm, qualify the public contract and remove superseded runtime and dependencies when no longer used. Complete NetworkX removal after loader migration and qualified replacement of the legacy PDAG. Preserve baseline and regression evidence. | P05/P10, R06/R08 |
 | C09 | Performance qualification after correctness: compare sequential whole-rule PCRE2, independent motif paths, literal-prefix control, shared motif paths with simple ordering and registry ordering under equivalent winner/extraction contracts. Measure compilation, memory, throughput/latency and actual work counts separately. Evaluate optional literal compaction and other changes only if justified. | P09, R05/R07; F15 |
 
-C00 is completed by this documentation update; C01 is next. C02–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
+C00 and C01 are complete (C01: [47381652975](https://github.com/zbalkan/pdag/actions/runs/47381652975), 93 tests per OS). C02 implementation is in qualification; C03–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
 
 ## NetworkX replacement (staged dependency retirement)
 

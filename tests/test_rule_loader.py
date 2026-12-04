@@ -1,0 +1,59 @@
+"""C02 dependency and loader contracts."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from rule_loader import RuleLoader
+
+
+class LoaderTests(unittest.TestCase):
+    def load_files(self, files):
+        with tempfile.TemporaryDirectory() as directory:
+            for name, source in files.items():
+                Path(directory, name).write_text(source, encoding="utf-8")
+            loader = RuleLoader(directory, False)
+            result = loader.load()
+            self.assertEqual(result, loader.load())
+            return loader, result
+
+    def test_order_whitespace_and_shared_dependencies(self):
+        loader, (base, complex_) = self.load_files({
+            "z": "RULE %{LEFT}%{RIGHT}\nRIGHT %{ATOM}\n",
+            "a": "ATOM a  \nLEFT %{ATOM:value}\n",
+        })
+        self.assertFalse(loader.errors, loader.errors)
+        self.assertEqual(base, {"ATOM": "a  ", "RIGHT": "%{ATOM}"})
+        self.assertEqual(set(complex_), {"LEFT", "RULE"})
+        self.assertEqual(loader.dependency_graph["RULE"], ("LEFT", "RIGHT"))
+        self.assertEqual(list(loader.patterns_raw), ["ATOM", "LEFT", "RULE", "RIGHT"])
+
+    def test_invalid_definitions(self):
+        for files, message in [
+            ({"a": "A a\n", "b": "A a\n"}, "duplicate"),
+            ({"a": "A %{MISSING}\n"}, "undefined"),
+            ({"a": "A %{A}\n"}, "Cyclic"),
+            ({"a": "A %{B}\nB %{A}\n"}, "Cyclic"),
+            ({"a": "A\n"}, "malformed"),
+            ({"a": "A %{B:}\nB b\n"}, "Invalid Grok"),
+        ]:
+            with self.subTest(files=files):
+                loader, result = self.load_files(files)
+                self.assertEqual(result, ({}, {}))
+                self.assertIn(message, " ".join(loader.errors))
+
+    def test_lexical_islands(self):
+        loader, (base, complex_) = self.load_files({
+            "a": "A \\Q%{MISSING:field}\\E\nB [%{MISSING}]\nC (?#%{MISSING})x\nD \\%{MISSING}\n"
+        })
+        self.assertFalse(loader.errors, loader.errors)
+        self.assertEqual(set(base), {"A", "B", "C", "D"})
+        self.assertFalse(complex_)
+
+    def test_expansion_limits(self):
+        for source in (
+            "A0 a\n" + "".join(f"A{i} %{{A{i-1}}}\n" for i in range(1, 100)),
+            "A0 a\n" + "".join(f"A{i} %{{A{i-1}}}%{{A{i-1}}}\n" for i in range(1, 25)),
+        ):
+            loader, result = self.load_files({"a": source})
+            self.assertEqual(result, ({}, {}))
+            self.assertIn("expansion limit", " ".join(loader.errors))
