@@ -96,7 +96,9 @@ class ContinuationMatcherTests(unittest.TestCase):
         for source, subject, code, limit in (
             ("ok|(?:a+)+b", "a"*30, -47, "match"),
             ("ok|(?:a|b)+c", "a"*1500 + "c", -53, "depth"),
-            ("ok|" + "()"*800 + "(?:a|b)+c", "a"*100 + "c", -63, "heap"),
+            # Guard the capture-heavy branch so the ordinary no-match probe
+            # can reject it without exhausting the native heap again.
+            ("ok|x" + "()"*800 + "(?:a|b)+c", "x" + "a"*100 + "c", -63, "heap"),
         ):
             with self.subTest(limit=limit):
                 matcher = ContinuationMatcher(source, terminal=True)
