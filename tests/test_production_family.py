@@ -1,0 +1,141 @@
+"""C05 production family qualification and corpus decomposition inventory.
+
+The whole-rule reference shares compiler expansion but not traversal or
+extraction. Canonical fixtures independently qualify expansion. Ambiguous
+family winners are diagnostic until C06 establishes the final policy.
+"""
+from collections import Counter
+import json
+import unittest
+
+from motif_graph_builder import build_motif_graph, decompose
+from reference_normalizer import CompleteRule
+from rule_loader import RuleLoader
+from test_zeek_family import ENTRYPOINTS
+from test_zeek_motif_pilot import ROOT, fixtures, record_key
+
+
+class ProductionFamilyTests(unittest.TestCase):
+    def test_family_and_decomposition_inventory(self):
+        loader = RuleLoader(str(ROOT / "patterns"), False)
+        base, complex_ = loader.load()
+        self.assertFalse(loader.errors, loader.errors)
+        graph, registry = build_motif_graph(base, complex_, ENTRYPOINTS)
+        self.assertEqual(registry.entrypoints, ENTRYPOINTS)
+        self.assertEqual({name for node in graph.nodes for name in node.accepting},
+                         set(ENTRYPOINTS))
+        self.assertEqual(len(graph.nodes[0].edges), 1)
+        reverse, _ = build_motif_graph(base, complex_, reversed(ENTRYPOINTS))
+
+        def topology(g):
+            return [(n.accepting, [(e.target, e.priority, e.order_key) for e in n.edges])
+                    for n in g.nodes]
+
+        self.assertEqual(topology(graph), topology(reverse))
+        single = {name: build_motif_graph(base, complex_, (name,))[0]
+                  for name in ENTRYPOINTS}
+        independent_nodes = 1 + sum(len(g.nodes)-1 for g in single.values())
+        self.assertLess(len(graph.nodes), independent_nodes)
+        oracle = {name: CompleteRule(registry.entries[name].compiled.source,
+                                     registry.entries[name].compiled.captures, jit=False)
+                  for name in ENTRYPOINTS}
+
+        common = ["1700000000.123", "C123", "192.0.2.1", "1234",
+                  "192.0.2.2", "80"]
+        cases = [(origin, label, subject) for origin, label, subject in fixtures()]
+        for family, count in (("ZEEK", 30), ("BRO", 27)):
+            cases.append((family+"_HTTP", "synthetic-http",
+                          "\t".join(common+["1"]+["-"]*(count-7))))
+        for family in ("ZEEK", "BRO"):
+            cases.append((family+"_FILES", "synthetic-files",
+                          "\t".join([common[0], "F123"]+["-"]*21)))
+        # Exercise the capture-bearing unnamed Zeek host-list references,
+        # not just the unset marker used by the earlier family fixture.
+        for label, tx, rx in (
+            ("single-hosts", "192.0.2.1", "192.0.2.2"),
+            ("multiple-hosts", "192.0.2.1,192.0.2.3", "192.0.2.2,192.0.2.4"),
+        ):
+            cases.append(("ZEEK_FILES", label,
+                          "\t".join([common[0], "F123", tx, rx]+["-"]*19)))
+
+        observed = set()
+        winners = Counter()
+        ambiguous = rejected = 0
+        for origin, label, subject in cases:
+            with self.subTest(origin=origin, label=label, subject=subject):
+                expected = {name: record for name, ref in oracle.items()
+                            if (record := ref.first_valid_record(subject)) is not None}
+                observed.update(expected)
+                ambiguous += len(expected) > 1
+                rejected += not expected
+                if label.startswith("synthetic-") or label.endswith("-hosts"):
+                    self.assertIn(origin, expected)
+                if label.endswith("-hosts"):
+                    self.assertEqual(expected[origin]["server"]["ip"], "192.0.2.1")
+                    self.assertEqual(expected[origin]["client"]["ip"], "192.0.2.2")
+                    if label == "multiple-hosts":
+                        self.assertEqual(expected[origin]["zeek"]["files"]["tx_hosts"],
+                                         "192.0.2.1,192.0.2.3")
+                        self.assertEqual(expected[origin]["zeek"]["files"]["rx_hosts"],
+                                         "192.0.2.2,192.0.2.4")
+                for name, g in single.items():
+                    target = (name, expected[name]) if name in expected else None
+                    self.assertEqual(record_key(g.normalize_with_rule(subject)),
+                                     record_key(target), name)
+                actual = graph.normalize_with_rule(subject)
+                self.assertEqual(record_key(actual),
+                                 record_key(reverse.normalize_with_rule(subject)))
+                if expected:
+                    self.assertIsNotNone(actual)
+                    self.assertIn(actual[0], expected)
+                    self.assertEqual(record_key(actual[1]), record_key(expected[actual[0]]))
+                    winners[actual[0]] += 1
+                else:
+                    self.assertIsNone(actual)
+        self.assertEqual(observed, set(ENTRYPOINTS))
+        edges = [edge for node in graph.nodes for edge in node.edges]
+        print("C05_PRODUCTION_FAMILY " + json.dumps({
+            "cases": len(cases), "matched": len(cases)-rejected,
+            "ambiguous": ambiguous, "rejected": rejected, "winners": dict(winners),
+            "shared_nodes": len(graph.nodes), "independent_nodes": independent_nodes,
+            "edges_by_kind": dict(Counter(e.order_key[0] for e in edges)),
+            "unique_matchers": len({id(e.matcher) for e in edges}),
+            "generated_composites": sum(m.role == "composite" for m in registry.entries.values()),
+        }, sort_keys=True), flush=True)
+
+        # Audit all capture-bearing definitions, without treating them as
+        # eligible entrypoints. This measures decomposition, not runtime coverage.
+        inventory = Counter()
+        suffix_starts = Counter()
+        whole_composites = []
+        largest_suffixes = []
+        for name in sorted(complex_):
+            motif = registry.entries[name]
+            path = decompose(motif.raw_source, motif.compiled.source)
+            inventory["definitions"] += 1
+            counts = Counter(p.kind for p in path)
+            inventory.update(counts)
+            inventory["with_independent_motif"] += counts["motif"] > 0
+            inventory["fully_decomposed"] += counts["composite"] == 0
+            if len(path) == 1 and path[0].kind == "composite":
+                whole_composites.append(name)
+            if counts["composite"]:
+                self.assertEqual(counts["composite"], 1)
+                self.assertEqual(path[-1].kind, "composite")
+                suffix = path[-1].source
+                # Classify the first retained syntax, not the reason a split
+                # is unsafe. The whole-rule alternation guard can retain more.
+                start = ("group" if suffix.startswith("(") else
+                         "reference" if suffix.startswith("%{") else
+                         "escape" if suffix.startswith("\\") else
+                         "class" if suffix.startswith("[") else
+                         "assertion" if suffix.startswith(("^", "$")) else "other")
+                suffix_starts[start] += 1
+                largest_suffixes.append((len(suffix), name, len(motif.raw_source)))
+        self.assertEqual(inventory["definitions"], len(complex_))
+        self.assertGreater(inventory["with_independent_motif"], 0)
+        print("C05_DECOMPOSITION_INVENTORY " + json.dumps({
+            "counts": dict(inventory), "suffix_starts": dict(suffix_starts),
+            "whole_composites": whole_composites,
+            "largest_suffixes": sorted(largest_suffixes, reverse=True)[:10],
+        }, sort_keys=True), flush=True)
