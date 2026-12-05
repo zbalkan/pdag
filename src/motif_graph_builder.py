@@ -1,0 +1,172 @@
+"""Conservative motif-first construction over validated Grok expressions.
+
+Expose independent leading references and literal atoms. Keep the remaining
+dependent expression intact when a safe boundary cannot be established.
+Registry ranks are prepared before graph publication; C06 qualifies precedence.
+"""
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+from continuation_matcher import ContinuationMatcher
+from grok_rule_compiler import (
+    GrokRuleCompiler, _REFERENCE, _NATIVE, _OPTION, _class_end, _escape_end,
+)
+from motif_registry import InvalidRulebaseError, MotifRegistry, build_registry
+from normalization_graph import Edge, GraphBuilder, NormalizationGraph, literal_matcher
+
+
+@dataclass(frozen=True, slots=True)
+class Part:
+    kind: Literal["literal", "motif", "composite"]
+    source: str
+    motif: str = ""
+
+
+_META = frozenset(r"\.^$|?*+()[]{}")
+_ESCAPED_LITERAL = {char: char for char in _META}
+_ESCAPED_LITERAL.update(t="\t", n="\n", r="\r", f="\f", a="\a", e="\x1b")
+
+
+def _top_level_alternation(source: str) -> bool:
+    """Inspect validated raw syntax without interpreting lexical islands."""
+    depth = i = 0
+    while i < len(source):
+        char = source[i]
+        if char == "\\":
+            i = _escape_end(source, i)
+            continue
+        if char == "[":
+            i = _class_end(source, i)
+            continue
+        if source.startswith("(?#", i):
+            i = source.index(")", i + 3) + 1
+            continue
+        if (reference := _REFERENCE.match(source, i)) is not None:
+            i = reference.end()
+            continue
+        if char == "(":
+            depth += 1
+            if (native := _NATIVE.match(source, i)) is not None:
+                i = native.end()
+                continue
+        elif char == ")":
+            depth -= 1
+        elif char == "|" and depth == 0:
+            return True
+        i += 1
+    return False
+
+
+def decompose(raw: str, expanded: str) -> tuple[Part, ...]:
+    """Plan a validated rule; preserve unsupported boundaries as composites.
+
+    Match-start assertions anywhere in the expanded rule prevent relocation.
+    Top-level alternation requires a single expression. Scoped constructs in
+    referenced definitions stay inside the reference matcher.
+    """
+    if not raw:
+        return ()
+    if r"\G" in expanded or _top_level_alternation(raw):
+        return (Part("composite", raw),)
+
+    parts = []
+    i = 0
+    while i < len(raw):
+        if (reference := _REFERENCE.match(raw, i)) is not None:
+            part = Part("motif", reference[0], reference[1])
+            end = reference.end()
+        elif raw[i] == "\\" and raw[i+1:i+2] in _ESCAPED_LITERAL:
+            part = Part("literal", _ESCAPED_LITERAL[raw[i+1]])
+            end = i + 2
+        elif raw[i] not in _META:
+            part = Part("literal", raw[i])
+            end = i + 1
+        else:
+            break
+
+        # A quantifier may follow an ignored comment or an option setting.
+        # Retain the preceding atom rather than relocating such a suffix.
+        option = _OPTION.match(raw, end)
+        if (raw[end:end+1] in ("*", "+", "?", "{")
+                or raw.startswith("(?#", end)
+                or option is not None and option[1] == ")"):
+            break
+        parts.append(part)
+        i = end
+
+    if i < len(raw):
+        parts.append(Part("composite", raw[i:]))
+    return tuple(parts)
+
+
+def build_motif_graph(
+    base: Mapping[str, str], complex_: Mapping[str, str],
+    entrypoints: Iterable[str], *, overrides: Mapping[str, int] | None = None,
+) -> tuple[NormalizationGraph, MotifRegistry]:
+    """Compile explicit entrypoints into a shared immutable prefix DAG."""
+    base, complex_ = dict(base), dict(complex_)
+    definitions = base | complex_
+    selected = tuple(entrypoints)
+    if len(set(selected)) != len(selected) or set(selected) - definitions.keys():
+        raise InvalidRulebaseError("Duplicate or unknown normalization entrypoint")
+    plans = {}
+    try:
+        compiler = GrokRuleCompiler(base, complex_)
+        for name in sorted(selected):
+            rule = compiler.compile_rule(name, jit=False)
+            plans[name] = decompose(definitions[name], rule.source)
+    except ValueError as exc:
+        raise InvalidRulebaseError(str(exc)) from exc
+
+    # Allocate deterministic, collision-free generated identities before ranks.
+    composite_names = {}
+    used = set(definitions)
+    serial = 0
+    for source in sorted({p.source for path in plans.values() for p in path
+                          if p.kind == "composite"}):
+        while True:
+            name = f"C05_COMPOSITE_{serial:06d}"
+            serial += 1
+            if name not in used:
+                break
+        used.add(name)
+        composite_names[source] = name
+    registry = build_registry(base, complex_, selected,
+                              generated={name: source for source, name in composite_names.items()},
+                              overrides=overrides)
+    literal_rank = max((entry.rank for entry in registry.entries.values()), default=0) + 1
+    synthetic = "C05_FRAGMENT"
+    while synthetic in used:
+        synthetic += "_"
+
+    builder = GraphBuilder()
+    transitions = {}
+    matchers = {}
+    for name, path in plans.items():
+        node = 0
+        for part in path:
+            key = (node, part)
+            if key not in transitions:
+                if part not in matchers:
+                    if part.kind == "literal":
+                        rank = literal_rank
+                        matcher = literal_matcher(part.source)
+                    elif part.kind == "composite":
+                        entry = registry.entries[composite_names[part.source]]
+                        rank = entry.rank
+                        matcher = ContinuationMatcher(entry.compiled.source,
+                                                      entry.compiled.captures, terminal=True)
+                    else:
+                        rank = registry.entries[part.motif].rank
+                        fragment = GrokRuleCompiler(base, complex_ | {synthetic: part.source})
+                        compiled = fragment.compile_rule(synthetic, jit=False)
+                        matcher = ContinuationMatcher(compiled.source, compiled.captures)
+                    matchers[part] = rank, matcher
+                rank, matcher = matchers[part]
+                target = builder.add_node()
+                builder.add_edge(node, Edge(target, rank, (part.kind, part.source), matcher))
+                transitions[key] = target
+            node = transitions[key]
+        builder.mark_accepting(node, name)
+    return builder.freeze(), registry
