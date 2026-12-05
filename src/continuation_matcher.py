@@ -9,6 +9,12 @@ from normalization_graph import Candidate
 from regex_transition import Capture, NormalizationResourceError, convert
 
 
+# PCRE2 pattern directives can lower the native context defaults without
+# private binding APIs. Limits apply to each interpreted native invocation.
+_NATIVE_LIMITS = "(*LIMIT_MATCH=1000000)(*LIMIT_DEPTH=1000)(*LIMIT_HEAP=8192)"
+_NATIVE_RESOURCE_ERRORS = {-47: "match", -53: "depth", -63: "heap"}
+
+
 @dataclass(slots=True)
 class SearchBudget:
     """Invocation-local limits shared by all matchers in one search."""
@@ -32,7 +38,7 @@ class ContinuationMatcher:
                  *, terminal: bool = False):
         self._active = ContextVar("continuation_callback")
         self._pattern = pcre2.compile(
-            "(?:" + source + ")" + (r"\z" if terminal else "") + r"(?C1)",
+            _NATIVE_LIMITS + "(?:" + source + ")" + (r"\z" if terminal else "") + r"(?C1)",
             flags=pcre2.NOOPT, jit=False, callout=self._dispatch
         )
         fields = []
@@ -90,9 +96,12 @@ class ContinuationMatcher:
         try:
             try:
                 match = self._pattern.match(text, offset)
-            except Exception:
+            except Exception as exc:
                 if error is not None:
                     raise error
+                if isinstance(exc, pcre2.LibraryError) and exc.code in _NATIVE_RESOURCE_ERRORS:
+                    limit = _NATIVE_RESOURCE_ERRORS[exc.code]
+                    raise NormalizationResourceError(f"Native PCRE2 {limit} limit exceeded") from exc
                 raise
             if error is not None:
                 raise error

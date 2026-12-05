@@ -1,11 +1,11 @@
 # PDAG — Roadmap and qualification
 
-As of 2026-12-04. Authoritative development branch: `feat/deterministic-normalization`.
+As of 2026-12-05. Authoritative development branch: `feat/deterministic-normalization`.
 Design contract: [Architecture and decisions](docs/adr/0001-deterministic-normalization.md).
 
 ## Current checkpoint
 
-Latest qualified baseline: [4b208a9](https://github.com/zbalkan/pdag/commit/4b208a997284a65bcd183a722dd299a108d67e8b), [CI 47436845382](https://github.com/zbalkan/pdag/actions/runs/47436845382), 112 tests per OS (336 executions), 370 registry entries and identical cross-platform family results. C00–C03 qualified; public runtime remains unqualified.
+Latest qualified baseline: [89b4b6e](https://github.com/zbalkan/pdag/commit/89b4b6e9bf7a4de4fb3d24494066c40d90cdba1f), [CI 47493942707](https://github.com/zbalkan/pdag/actions/runs/47493942707), 117 tests per OS (351 executions). C00–C03 qualified; C04 continuation component passed; public runtime remains unqualified.
 
 | Component | State |
 |---|---|
@@ -13,7 +13,7 @@ Latest qualified baseline: [4b208a9](https://github.com/zbalkan/pdag/commit/4b20
 | Whole-rule reference and Grok compiler | Qualified supported subset |
 | Immutable graph / literal-prefix builder | Qualified child-first traversal and terminal identities; literal-prefix control |
 | PriorityIndex | Bounded proof and deterministic policy qualified in restricted scope; general registry/composite integration pending |
-| Continuation matcher | Interpreted experimental feasibility established; production resource bounds pending |
+| Continuation matcher | Interpreted production component passed; native limits in qualification; graph integration pending |
 | Motif-oriented construction | Eight-rule research harness qualified; general decomposition and builder pending |
 | Registry-derived adjacency | M25 experimental ordering passed; independent ambiguity-winner oracle pending |
 
@@ -46,7 +46,7 @@ The replacement registry compiles every supplied definition and generated compos
 
 ## C04 continuation matcher
 
-The first production continuation component uses interpreted PCRE2 callouts, selective capture retrieval and invocation-local callbacks. Shared budgets bound candidate events, matcher calls and nested matcher depth. Native engine errors propagate; the pinned binding does not expose configurable native match/depth limits. These application budgets cannot bound work before a callout. Native limit qualification and graph integration remain open; do not close C04 on component tests alone. Existing iterator-based graph and terminal matcher remain controls until integration.
+The first production continuation component uses interpreted PCRE2 callouts, selective capture retrieval and invocation-local callbacks. Shared budgets bound candidate events, matcher calls and nested matcher depth. Component tests passed on all three platforms ([47493942707](https://github.com/zbalkan/pdag/actions/runs/47493942707)). The binding does not expose native match-context limit setters; compiler-controlled PCRE2 directives lower native per-invocation match (1,000,000), depth (1,000) and heap (8,192 KiB) limits. These provisional defaults are execution policy, not semantic proof inputs. Native resource errors -47, -53 and -63 map to NormalizationResourceError with the original cause; other errors propagate unchanged. Match and depth exhaustion before a callout, nested propagation and recovery are in CI qualification. Heap exhaustion mapping is implemented but not independently exercised. Neither per-invocation native limits nor application event limits alone guarantee a wall-clock bound. Graph integration remains open; do not close C04 on component tests alone. Existing iterator-based graph and terminal matcher remain controls until integration.
 
 ## NetworkX replacement (staged dependency retirement)
 

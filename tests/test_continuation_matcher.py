@@ -1,6 +1,8 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
+import pcre2
+
 from continuation_matcher import ContinuationMatcher, SearchBudget
 from normalization_graph import Candidate, materialize
 from regex_transition import Capture, NormalizationResourceError
@@ -89,3 +91,33 @@ class ContinuationMatcherTests(unittest.TestCase):
         subjects = ["é🙂" + str(i) for i in range(32)]
         with ThreadPoolExecutor(max_workers=4) as pool:
             self.assertEqual(list(pool.map(run, subjects)), subjects)
+
+    def test_native_resource_limits_before_callout(self):
+        for source, subject, code, limit in (
+            ("ok|(?:a+)+b", "a"*30, -47, "match"),
+            ("ok|(?:a|b)+c", "a"*1500 + "c", -53, "depth"),
+        ):
+            with self.subTest(limit=limit):
+                matcher = ContinuationMatcher(source, terminal=True)
+                budget = SearchBudget()
+                def forbidden(_):
+                    self.fail("Native limit must occur before any candidate")
+                with self.assertRaisesRegex(NormalizationResourceError, f"Native PCRE2 {limit} limit") as raised:
+                    matcher.visit(subject, 0, budget, forbidden)
+                self.assertIsInstance(raised.exception.__cause__, pcre2.LibraryError)
+                self.assertEqual(raised.exception.__cause__.code, code)
+                self.assertEqual((budget.events, budget.depth), (0, 0))
+                self.assertTrue(matcher.visit("ok", 0, SearchBudget(), lambda _: True))
+                self.assertFalse(matcher.visit("z", 0, SearchBudget(), forbidden))
+
+    def test_nested_native_limit_propagates(self):
+        outer = ContinuationMatcher("x")
+        inner = ContinuationMatcher("(?:a+)+b", terminal=True)
+        budget = SearchBudget()
+        subject = "x" + "a"*30
+        with self.assertRaisesRegex(NormalizationResourceError, "Native PCRE2 match limit") as raised:
+            outer.visit(subject, 0, budget,
+                        lambda c: inner.visit(subject, c.end, budget, lambda _: True))
+        self.assertEqual(raised.exception.__cause__.code, -47)
+        self.assertEqual((budget.events, budget.calls, budget.depth), (1, 2, 0))
+        self.assertTrue(outer.visit("x", 0, SearchBudget(), lambda _: True))
