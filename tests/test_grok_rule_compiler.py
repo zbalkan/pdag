@@ -2,6 +2,8 @@
 from pathlib import Path
 import unittest
 
+import pcre2
+
 from grok_rule_compiler import GrokRuleCompiler
 from reference_normalizer import CompleteRule
 from regex_transition import Capture, terminal_regex_matcher
@@ -108,6 +110,28 @@ class GrokCompilerTests(unittest.TestCase):
         # \cA is a control escape, not two independent tokens.
         control = GrokRuleCompiler({"ATOM": "a"}, {"RULE": r"\cA%{ATOM}"}).compile_rule("RULE")
         self.assertIsNotNone(control.pattern.fullmatch("\x01a"))
+
+    def test_alt_bsux_escape_boundaries(self):
+        # Direct binding witnesses establish the actual lexical semantics.
+        for source, subject in ((r"\x{2}", "xx"), (r"\x61", "a"),
+                                (r"\u0061", "a"), (r"\x{(?<foo>a)}", "x{a}")):
+            with self.subTest(source=source):
+                self.assertIsNotNone(pcre2.fullmatch(source, subject))
+        reference = CompleteRule(r"\x{(?<foo>a)}", (Capture("foo", ("foo",)),))
+        compiler = GrokRuleCompiler({}, {"RULE": r"\x{(?<foo>a)}"})
+        self.assert_differential(compiler, "RULE", reference, ("x{a}", "xa", ""))
+        compiled = compiler.compile_rule("RULE", jit=False)
+        self.assertEqual(compiled.captures, (Capture("g0", ("foo",)),))
+        self.assertEqual(first_record(compiled, "x{a}"), {"foo": "a"})
+        # The same construct inside a quoted literal must stay inert.
+        quoted = GrokRuleCompiler({"Q": r"\Q\x{(?<foo>a)}\E"}, {}).compile_rule("Q")
+        self.assertEqual(quoted.captures, ())
+        self.assertIsNotNone(quoted.pattern.fullmatch(r"\x{(?<foo>a)}"))
+        with self.assertRaisesRegex(ValueError, "Undefined Grok reference"):
+            GrokRuleCompiler({"R": r"\x{%{MISSING}}"}, {}).compile_rule("R")
+        # Existing binding protection: code-unit matching is not supported.
+        with self.assertRaises(ValueError):
+            GrokRuleCompiler({"R": r"\C"}, {}).compile_rule("R")
 
     def test_scoped_options_and_lookarounds(self):
         compiler = GrokRuleCompiler({"INSENSITIVE": "(?i)a", "B": "b"},

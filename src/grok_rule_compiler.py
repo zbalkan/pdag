@@ -56,7 +56,16 @@ def _escape_end(source: str, i: int, *, in_class: bool = False) -> int:
         if i + 2 == len(source):
             raise ValueError("Incomplete control escape")
         return i + 3
-    if kind in "xopPN" and source.startswith("{", i + 2):
+    # The pinned binding enables PCRE2_ALT_BSUX: \x consumes exactly two
+    # hexadecimal digits, or denotes literal x. In particular, \x{...}
+    # does not introduce a lexical island; braces can contain active syntax.
+    if kind in "xu":
+        digits = 2 if kind == "x" else 4
+        end = i + 2 + digits
+        if re.fullmatch(r"[0-9A-Fa-f]{"+str(digits)+"}", source[i+2:end]):
+            return end
+        return i + 2
+    if kind in "opPN" and source.startswith("{", i + 2):
         end = source.find("}", i + 3)
         if end < 0:
             raise ValueError("Unterminated braced regex escape")

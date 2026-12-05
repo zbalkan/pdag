@@ -53,6 +53,20 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(set(base), {"A", "B", "C", "D"})
         self.assertFalse(complex_)
 
+    def test_alt_bsux_classification(self):
+        loader, (base, complex_) = self.load_files({
+            "a": "R " + r"\x{(?<foo>a)}" + "\n"
+                 "Q " + r"\Q\x{(?<foo>a)}\E" + "\n"
+                 "REF " + r"\x{%{R}}" + "\n",
+        })
+        self.assertFalse(loader.errors, loader.errors)
+        self.assertEqual(set(base), {"Q"})
+        self.assertEqual(set(complex_), {"R", "REF"})
+        self.assertEqual(loader.dependency_graph["REF"], ("R",))
+        loader, result = self.load_files({"a": "R " + r"\x{%{MISSING}}" + "\n"})
+        self.assertEqual(result, ({}, {}))
+        self.assertIn("undefined reference MISSING", " ".join(loader.errors))
+
     def test_expansion_limits(self):
         for source in (
             "A0 a\n" + "".join(f"A{i} %{{A{i-1}}}\n" for i in range(1, 100)),

@@ -68,6 +68,15 @@ class MotifGraphBuilderTests(unittest.TestCase):
         self.assertTrue(any(e.role == "composite" for e in registry.entries.values()))
         self.assertNotIn("START", registry.entrypoints)
 
+    def test_alt_bsux_graph_and_semantic_projection(self):
+        definitions = {"A": "a", "R": r"prefix\x{%{A:field}}"}
+        base, complex_ = classify(definitions)
+        graph, registry = build_motif_graph(base, complex_, ("R",))
+        self.assertEqual(graph.normalize_with_rule("prefixx{a}"), ("R", {"field": "a"}))
+        self.assertIsNone(graph.normalize("prefixxa"))
+        self.assertEqual(registry.entries["R"].semantic_source, r"prefix\x{(?:a)}")
+        self.assertEqual(registry.entries["R"].compiled.captures[0].path, ("field",))
+
     def test_canonical_single_rule_and_combined_graphs(self):
         for group in DATA["groups"]:
             definitions = DATA["common_definitions"] | group["definitions"] | group["rules"]
