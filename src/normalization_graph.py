@@ -6,6 +6,9 @@ Matchers supply ordered candidates, not just a single local match.
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
+
+from search_budget import SearchBudget
 
 
 Scalar = str | int | float | bool | None
@@ -22,12 +25,18 @@ class Candidate:
 Matcher = Callable[[str, int], Iterable[Candidate]]
 
 
+@runtime_checkable
+class Continuation(Protocol):
+    def visit(self, text: str, offset: int, budget: SearchBudget,
+              continuation: Callable[[Candidate], bool]) -> bool: ...
+
+
 @dataclass(frozen=True, slots=True)
 class Edge:
     target: int
     priority: int
     order_key: tuple[str, ...]
-    matcher: Matcher
+    matcher: Matcher | Continuation
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,39 +77,70 @@ class NormalizationGraph:
         result = self.normalize_with_rule(text)
         return None if result is None else result[1]
 
-    def normalize_with_rule(self, text: str) -> tuple[str, dict] | None:
-        """Explore ordered candidates before accepting the current terminal.
+    def normalize_with_rule(self, text: str, *, budget: SearchBudget | None = None
+                            ) -> tuple[str, dict] | None:
+        """Candidate-first DFS; exhaust children before accepting a terminal.
 
-        Retain each frame's extraction state and lazy candidate iterator.
-        Canonical rule-name order resolves identical-path terminal ties.
+        Iterator transitions use an explicit stack. Native continuation edges
+        reenter the same search while the native candidate is active, bounded
+        by the shared invocation-local budget.
         """
-        def alternatives(node_id: int, offset: int) -> Iterator[tuple[int, Candidate]]:
+        budget = SearchBudget() if budget is None else budget
+
+        def alternatives(node_id: int, offset: int) -> Iterator[tuple[Edge, Candidate | None]]:
             for edge in self.nodes[node_id].edges:
-                for candidate in edge.matcher(text, offset):
-                    if not offset <= candidate.end <= len(text):
-                        raise ValueError("Matcher returned an invalid input endpoint")
-                    yield edge.target, candidate
+                if isinstance(edge.matcher, Continuation):
+                    yield edge, None
+                else:
+                    budget.consume_call()
+                    for candidate in edge.matcher(text, offset):
+                        budget.consume_event()
+                        yield edge, candidate
 
-        stack: list[tuple[int, int, tuple[Assignment, ...],
-                          Iterator[tuple[int, Candidate]]]] = [(0, 0, (), alternatives(0, 0))]
-        while stack:
-            node_id, offset, assignments, remaining = stack[-1]
-            step = next(remaining, None)
-            if step is not None:
-                target, candidate = step
-                stack.append((target, candidate.end,
-                              assignments + candidate.assignments,
-                              alternatives(target, candidate.end)))
-                continue
+        def checked(candidate: Candidate, offset: int) -> Candidate:
+            if not offset <= candidate.end <= len(text):
+                raise ValueError("Matcher returned an invalid input endpoint")
+            return candidate
 
-            # Exhaust children first, then consider this frame's terminal.
-            accepting = self.nodes[node_id].accepting
-            if accepting and offset == len(text):
-                record = materialize(assignments)
-                if record is not None:
-                    return accepting[0], record
-            stack.pop()
-        return None
+        def walk(node_id: int, offset: int, assignments: tuple[Assignment, ...]
+                 ) -> tuple[str, dict] | None:
+            stack = [(node_id, offset, assignments, alternatives(node_id, offset))]
+            while stack:
+                node_id, offset, assignments, remaining = stack[-1]
+                step = next(remaining, None)
+                if step is not None:
+                    edge, candidate = step
+                    if candidate is None:
+                        result = None
+
+                        def resume(c: Candidate) -> bool:
+                            nonlocal result
+                            c = checked(c, offset)
+                            result = walk(edge.target, c.end, assignments + c.assignments)
+                            return result is not None
+
+                        assert isinstance(edge.matcher, Continuation)
+                        accepted = edge.matcher.visit(text, offset, budget, resume)
+                        if accepted != (result is not None):
+                            raise RuntimeError("Matcher returned inconsistent continuation result")
+                        if accepted:
+                            return result
+                    else:
+                        candidate = checked(candidate, offset)
+                        stack.append((edge.target, candidate.end,
+                                      assignments + candidate.assignments,
+                                      alternatives(edge.target, candidate.end)))
+                    continue
+
+                accepting = self.nodes[node_id].accepting
+                if accepting and offset == len(text):
+                    record = materialize(assignments)
+                    if record is not None:
+                        return accepting[0], record
+                stack.pop()
+            return None
+
+        return walk(0, 0, ())
 
 
 class GraphBuilder:

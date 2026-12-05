@@ -1,30 +1,18 @@
 """Interpreted PCRE2 continuation matcher for validated compiler expressions."""
 from collections.abc import Callable
 from contextvars import ContextVar
-from dataclasses import dataclass
 
 import pcre2
 
 from normalization_graph import Candidate
-from regex_transition import Capture, NormalizationResourceError, convert
+from regex_transition import Capture, convert
+from search_budget import NormalizationResourceError, SearchBudget
 
 
 # PCRE2 pattern directives can lower the native context defaults without
 # private binding APIs. Limits apply to each interpreted native invocation.
 _NATIVE_LIMITS = "(*LIMIT_MATCH=1000000)(*LIMIT_DEPTH=1000)(*LIMIT_HEAP=8192)"
 _NATIVE_RESOURCE_ERRORS = {-47: "match", -53: "depth", -63: "heap"}
-
-
-@dataclass(slots=True)
-class SearchBudget:
-    """Invocation-local limits shared by all matchers in one search."""
-
-    max_events: int = 100_000
-    max_depth: int = 32
-    max_calls: int = 100_000
-    events: int = 0
-    depth: int = 0
-    calls: int = 0
 
 
 class ContinuationMatcher:
@@ -61,18 +49,14 @@ class ContinuationMatcher:
             raise ValueError("Invalid input offset")
         if budget.depth >= budget.max_depth:
             raise NormalizationResourceError("Continuation depth limit exceeded")
-        if budget.calls >= budget.max_calls:
-            raise NormalizationResourceError("Matcher call limit exceeded")
-        budget.calls += 1
+        budget.consume_call()
         budget.depth += 1
         error = None
 
         def callback(block):
             nonlocal error
             try:
-                budget.events += 1
-                if budget.events > budget.max_events:
-                    raise NormalizationResourceError("Candidate event limit exceeded")
+                budget.consume_event()
                 start, end = block.span()
                 if start != offset or not offset <= end <= len(text):
                     raise RuntimeError("Invalid native match span")

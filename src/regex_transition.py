@@ -11,6 +11,7 @@ import re
 import pcre2
 
 from normalization_graph import Assignment, Candidate, FieldPath, Matcher, Scalar
+from search_budget import NormalizationResourceError
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,10 +19,6 @@ class Capture:
     group: str
     path: FieldPath
     conversion: str | None = None
-
-
-class NormalizationResourceError(RuntimeError):
-    """A normalization resource budget was exceeded, not a rejected candidate."""
 
 
 # CPython's minimum nonzero decimal conversion limit is 640 digits.
