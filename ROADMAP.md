@@ -5,7 +5,7 @@ Design contract: [Architecture and decisions](docs/adr/0001-deterministic-normal
 
 ## Current checkpoint
 
-Latest qualified baseline: [f390de9](https://github.com/zbalkan/pdag/commit/f390de941d0521b5f730e58aff6618ce404132c5), [CI 47434279073](https://github.com/zbalkan/pdag/actions/runs/47434279073), 107 tests per OS (321 executions), all 171 base and 191 complex definitions retained. C02 and post-review corrections are qualified. C03 registry implementation is in qualification; public runtime remains unqualified.
+Latest qualified baseline: [4b208a9](https://github.com/zbalkan/pdag/commit/4b208a997284a65bcd183a722dd299a108d67e8b), [CI 47436845382](https://github.com/zbalkan/pdag/actions/runs/47436845382), 112 tests per OS (336 executions), 370 registry entries and identical cross-platform family results. C00–C03 qualified; public runtime remains unqualified.
 
 | Component | State |
 |---|---|
@@ -34,7 +34,7 @@ Work on the existing branch in independently qualified changes. Update this docu
 | C08 | Integrate the replacement into GrokLogNorm, qualify the public contract and remove superseded runtime and dependencies when no longer used. Complete NetworkX removal after loader migration and qualified replacement of the legacy PDAG. Preserve baseline and regression evidence. | P05/P10, R06/R08 |
 | C09 | Performance qualification after correctness: compare sequential whole-rule PCRE2, independent motif paths, literal-prefix control, shared motif paths with simple ordering and registry ordering under equivalent winner/extraction contracts. Measure compilation, memory, throughput/latency and actual work counts separately. Evaluate optional literal compaction and other changes only if justified. | P09, R05/R07; F15 |
 
-C00 and C01 are complete (C01: [47381652975](https://github.com/zbalkan/pdag/actions/runs/47381652975), 93 tests per OS). C02 and post-review corrections passed ([47411890390](https://github.com/zbalkan/pdag/actions/runs/47411890390), [47434279073](https://github.com/zbalkan/pdag/actions/runs/47434279073)). C03 implementation is in qualification; C04–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
+C00 and C01 are complete (C01: [47381652975](https://github.com/zbalkan/pdag/actions/runs/47381652975), 93 tests per OS). C02 and post-review corrections passed ([47411890390](https://github.com/zbalkan/pdag/actions/runs/47411890390), [47434279073](https://github.com/zbalkan/pdag/actions/runs/47434279073)). C03 passed [47436845382](https://github.com/zbalkan/pdag/actions/runs/47436845382); C04–C09 remain open; existing qualified components are reusable evidence, not gate completion. M23A remains deferred. No implementation gate may close on documentation alone.
 
 ## Post-C02 review corrections
 
@@ -43,6 +43,10 @@ Qualified in [47434124838](https://github.com/zbalkan/pdag/actions/runs/47434124
 ## C03 registry qualification
 
 The replacement registry compiles every supplied definition and generated composite through GrokRuleCompiler, records actual compilation roles and explicit entrypoints, retains raw and expanded executable sources plus extraction metadata, and projects named extraction groups from validated expanded sources for textual language comparison. It computes ranks once for the supplied inventory, including raw definitions for isolated-union checks, then publishes read-only entries. Generated composites are supplied by the caller until C05 implements decomposition. C03 does not establish contextual dominance or production traversal. C06 must assign final ranks after actual decomposition has supplied all generated motifs. The existing family pilot exercises the registry but remains a research graph.
+
+## C04 continuation matcher
+
+The first production continuation component uses interpreted PCRE2 callouts, selective capture retrieval and invocation-local callbacks. Shared budgets bound candidate events, matcher calls and nested matcher depth. Native engine errors propagate; the pinned binding does not expose configurable native match/depth limits. These application budgets cannot bound work before a callout. Native limit qualification and graph integration remain open; do not close C04 on component tests alone. Existing iterator-based graph and terminal matcher remain controls until integration.
 
 ## NetworkX replacement (staged dependency retirement)
 
