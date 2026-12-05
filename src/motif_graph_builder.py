@@ -14,6 +14,7 @@ from grok_rule_compiler import (
 )
 from motif_registry import InvalidRulebaseError, MotifRegistry, build_registry
 from normalization_graph import Edge, GraphBuilder, NormalizationGraph, literal_matcher
+from search_budget import DEFAULT_MAX_DEPTH
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +64,8 @@ def decompose(raw: str, expanded: str) -> tuple[Part, ...]:
 
     Match-start assertions anywhere in the expanded rule prevent relocation.
     Top-level alternation requires a single expression. Scoped constructs in
-    referenced definitions stay inside the reference matcher.
+    referenced definitions stay inside the reference matcher. Reserve a native
+    invocation for the remaining suffix when the default depth would be exceeded.
     """
     if not raw:
         return ()
@@ -71,6 +73,8 @@ def decompose(raw: str, expanded: str) -> tuple[Part, ...]:
         return (Part("composite", raw),)
 
     parts = []
+    native_count = 0
+    last_native_boundary = None
     i = 0
     while i < len(raw):
         if (reference := _REFERENCE.match(raw, i)) is not None:
@@ -92,10 +96,22 @@ def decompose(raw: str, expanded: str) -> tuple[Part, ...]:
                 or raw.startswith("(?#", end)
                 or option is not None and option[1] == ")"):
             break
+        if part.kind == "motif":
+            native_count += 1
+            if native_count == DEFAULT_MAX_DEPTH:
+                last_native_boundary = (len(parts), i)
+            elif native_count > DEFAULT_MAX_DEPTH:
+                break
         parts.append(part)
         i = end
 
     if i < len(raw):
+        # Reserve one native invocation for the intact remaining expression.
+        # Use the original source boundary, not reconstructed literal text.
+        if native_count >= DEFAULT_MAX_DEPTH:
+            assert last_native_boundary is not None
+            length, i = last_native_boundary
+            del parts[length:]
         parts.append(Part("composite", raw[i:]))
     return tuple(parts)
 

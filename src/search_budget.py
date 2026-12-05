@@ -2,6 +2,9 @@
 from dataclasses import dataclass
 
 
+DEFAULT_MAX_DEPTH = 32
+
+
 class NormalizationResourceError(RuntimeError):
     """A normalization resource budget was exceeded, not a rejected candidate."""
 
@@ -9,7 +12,7 @@ class NormalizationResourceError(RuntimeError):
 @dataclass(slots=True)
 class SearchBudget:
     max_events: int = 100_000
-    max_depth: int = 32
+    max_depth: int = DEFAULT_MAX_DEPTH
     max_calls: int = 100_000
     events: int = 0
     depth: int = 0

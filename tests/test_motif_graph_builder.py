@@ -4,6 +4,8 @@ import unittest
 from grok_rule_compiler import GrokRuleCompiler
 from motif_graph_builder import Part, build_motif_graph, decompose
 from test_canonical_grammar import DATA, independent_rule, record_key
+from reference_normalizer import CompleteRule
+from search_budget import DEFAULT_MAX_DEPTH, NormalizationResourceError, SearchBudget
 
 
 def classify(definitions):
@@ -76,6 +78,56 @@ class MotifGraphBuilderTests(unittest.TestCase):
         self.assertIsNone(graph.normalize("prefixxa"))
         self.assertEqual(registry.entries["R"].semantic_source, r"prefix\x{(?:a)}")
         self.assertEqual(registry.entries["R"].compiled.captures[0].path, ("field",))
+
+    def test_native_depth_boundary(self):
+        for count in (31, 32, 33, 40):
+            with self.subTest(count=count):
+                raw = r"\[" + r"\t".join(f"%{{ATOM:f{i}}}" for i in range(count)) + r"\]"
+                base = {"ATOM": "a"}
+                graph, registry = build_motif_graph(base, {"R": raw}, ("R",))
+                rule = registry.entries["R"].compiled
+                path = decompose(raw, rule.source)
+                self.assertEqual(sum(p.kind != "literal" for p in path),
+                                 min(count, DEFAULT_MAX_DEPTH))
+                self.assertEqual(path[-1].kind, "composite" if count > DEFAULT_MAX_DEPTH else "literal")
+                oracle = CompleteRule(rule.source, rule.captures, jit=False)
+                subject = "[" + "\t".join("a" for _ in range(count)) + "]"
+                budget = SearchBudget()
+                expected = {"f%d" % i: "a" for i in range(count)}
+                self.assertEqual(oracle.first_valid_record(subject), expected)
+                self.assertEqual(graph.normalize_with_rule(subject, budget=budget), ("R", expected))
+                self.assertEqual(budget.depth, 0)
+                self.assertIsNone(graph.normalize(subject[:-1]))
+                small = SearchBudget(max_depth=30)
+                with self.assertRaisesRegex(NormalizationResourceError, "Continuation depth"):
+                    graph.normalize_with_rule(subject, budget=small)
+                self.assertEqual(small.depth, 0)
+                self.assertEqual(graph.normalize(subject), expected)
+
+    def test_depth_with_existing_suffix_and_nullable_motifs(self):
+        prefix = "%{EMPTY}" * 31
+        base = {"EMPTY": "", "LAZY": "a*?"}
+        rules = {"SHORT": prefix + "%{LAZY:v}b",
+                 "LONG": prefix + "%{LAZY:v}ab",
+                 "TAIL": prefix + "%{LAZY:v}(?:c|d)"}
+        graph, registry = build_motif_graph(base, rules, rules)
+        reverse, _ = build_motif_graph(base, rules, reversed(rules))
+        for name in rules:
+            rule = registry.entries[name].compiled
+            path = decompose(rules[name], rule.source)
+            self.assertLessEqual(sum(p.kind != "literal" for p in path), DEFAULT_MAX_DEPTH)
+            single, _ = build_motif_graph(base, rules, (name,))
+            oracle = CompleteRule(rule.source, rule.captures, jit=False)
+            for subject in ("ab", "aab", "b", "ac", "d", ""):
+                self.assertEqual(single.normalize(subject), oracle.first_valid_record(subject))
+        # SHORT and LONG keep the shared lazy motif; candidate-first traversal
+        # must still try LONG at the empty candidate before SHORT at 'a'.
+        self.assertEqual(graph.normalize_with_rule("ab"), ("LONG", {"v": ""}))
+        self.assertEqual(graph.normalize_with_rule("aab"), ("LONG", {"v": "a"}))
+        self.assertEqual(graph.normalize_with_rule("b"), ("SHORT", {"v": ""}))
+        for subject in ("ab", "aab", "b", "ac", "d", ""):
+            self.assertEqual(graph.normalize_with_rule(subject),
+                             reverse.normalize_with_rule(subject))
 
     def test_canonical_single_rule_and_combined_graphs(self):
         for group in DATA["groups"]:
