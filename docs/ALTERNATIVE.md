@@ -9,3 +9,8 @@ Identical `tests/compare_alternative.py` runs canonical 81 cases, 50 family, 14 
 ## Refinement A2
 
 The initial Ubuntu run reproduced 145/145 local outcomes, but the per-node frontier exposed detached prefix candidates. Construct the compilable suffix frontier first, then attempt to fuse contiguous failed ancestors into one native prefix expression; retain the one-level ordered frontier only when fusion exceeds native compilation limits. Unreachable intermediate plans are discarded. Compare against the initial implementation at [81e4ddc](https://github.com/zbalkan/pdag/commit/81e4ddcaace06e3458c4559881fadd1ac0efae05). Peak depth aggregation is corrected to maximum per subject, not a sum.
+
+
+## Next comparative experiments
+
+Identical test-only snapshots of both backends run in the same process on each branch. Native regions use explicit offset anchoring (\\G) with search and compare NOOPT/default/JIT-requested modes. Whole rules additionally test explicit priorities (BRO_HTTP and B_BRANCH, exploratory fixture-specific choices). Dynamic scaling uses 8/32/128 overlapping rules without literal prefixes; stress uses four ambiguous fields and up to 80 delimiters. Report exact outcomes, resource errors, recovery, common-outcome timing and preparation cost with Python allocation peaks. Native allocation and actual JIT dispatch are not measured; whole-rule preparation excludes shared compilation, native preparation excludes graph construction, reported separately. Differences are evidence, not silently corrected. No production changes.
