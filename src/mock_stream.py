@@ -3,7 +3,6 @@ MockLogStream — a simple iterator that yields log lines
 from one or more files in a directory, simulating a live feed.
 """
 
-import os
 import logging
 from pathlib import Path
 from typing import Iterator
@@ -49,11 +48,11 @@ class MockLogStream:
             try:
                 with open(file, "r", encoding=self.encoding) as f:
                     for line_num, line in enumerate(f, start=1):
-                        stripped = line.strip()
-                        if not stripped:
+                        subject = line.rstrip("\r\n")
+                        if not subject.strip():
                             continue
-                        if self.ignore_comments and stripped.startswith("#"):
+                        if self.ignore_comments and subject.lstrip().startswith("#"):
                             continue
-                        yield stripped
+                        yield subject
             except Exception as e:
                 logging.error(f"Error reading {file}: {e}")

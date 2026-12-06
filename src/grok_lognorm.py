@@ -1,79 +1,48 @@
-"""
-GrokLogNorm: Unified runtime normalization engine.
-
-This class abstracts away the full Grok → PDAG build process.
-It exposes only high-level methods: initialization and normalization.
-"""
-
+"""Public record-only interface to the qualified motif-first normalization graph."""
+from collections.abc import Iterable, Mapping
 import logging
+
+from motif_graph_builder import build_motif_graph
+from motif_registry import InvalidRulebaseError
 from rule_loader import RuleLoader
-from grok_type_builder import GrokTypeBuilder
-from pdag import PDAG
 
 
 class GrokLogNorm:
-    """
-    A high-level log normalization engine.
+    """Load reusable definitions and explicitly select normalization rules.
 
-    Internally:
-      - Loads all Grok pattern files
-      - Builds a dynamic type registry
-      - Constructs a PDAG using those types and complex rules
-
-    Publicly:
-      - Provides `normalize(text)` as the only external API
+    Initialization is synchronous and atomic. Invalid configurations raise
+    InvalidRulebaseError; no partially initialized engine is published.
     """
 
-    def __init__(self, pattern_dir: str, verbose: bool = True):
+    def __init__(self, pattern_dir: str, verbose: bool = True, *,
+                 entrypoints: Iterable[str], overrides: Mapping[str, int] | None = None):
         self.pattern_dir = pattern_dir
         self.verbose = verbose
-        self._initialized = False
-        self._pdag: PDAG | None = None
-
-        self.__initialize()
-
-    def __initialize(self) -> None:
-        """Private initialization pipeline."""
         logging.info("Initializing GrokLogNorm normalization engine...")
-
-        loader = RuleLoader(self.pattern_dir, self.verbose)
-        base_patterns, complex_patterns = loader.load()
-        if loader.errors:
-            for error in loader.errors:
-                logging.error("Invalid rulebase: %s", error)
-            return
-        if not base_patterns:
-            logging.error("No base patterns found; aborting initialization.")
-            return
-
-        builder = GrokTypeBuilder(base_patterns)
-        type_registry = builder.build_registry()
-        if not type_registry:
-            logging.error("Type registry could not be built; aborting initialization.")
-            return
-
-        self._pdag = PDAG(type_registry, complex_patterns)
-        self._initialized = True
+        try:
+            if isinstance(entrypoints, str):
+                raise InvalidRulebaseError("Entrypoints must be an iterable of rule names, not a string")
+            selected = tuple(entrypoints)
+            if not selected:
+                raise InvalidRulebaseError("At least one explicit normalization entrypoint is required")
+            loader = RuleLoader(pattern_dir, verbose)
+            base, complex_ = loader.load()
+            if loader.errors:
+                raise InvalidRulebaseError("; ".join(loader.errors))
+            self._graph, _ = build_motif_graph(base, complex_, selected, overrides=overrides)
+        except InvalidRulebaseError as exc:
+            logging.error("Invalid rulebase: %s", exc)
+            raise
         logging.info("GrokLogNorm successfully initialized.")
 
-    # ----------------------------------------------------------------------
-    # Public API
-    # ----------------------------------------------------------------------
-
     def normalize(self, text: str) -> dict | None:
-        """
-        Normalize a single log line using the internal PDAG.
+        """Return a typed record (possibly empty), or None for ordinary no-match.
 
-        Returns:
-          dict[str, str] of parsed fields if successful,
-          None if no pattern matched.
+        Resource exhaustion and engine failures propagate to the caller.
+        Rule identity remains internal.
         """
-        if not self._initialized or not self._pdag:
-            logging.error("Engine not initialized.")
-            return None
-
-        return self._pdag.normalize(text)
+        return self._graph.normalize(text)
 
     def is_ready(self) -> bool:
-        """Return True if initialization succeeded."""
-        return self._initialized
+        """Retain the readiness API; successful construction implies readiness."""
+        return True

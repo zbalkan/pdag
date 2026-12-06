@@ -1,4 +1,4 @@
-"""Resolve and compile base patterns after the existing classification step."""
+"""Historical base-pattern registry retained as a test-only comparison control."""
 from collections.abc import Mapping
 import re
 

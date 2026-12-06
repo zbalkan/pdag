@@ -1,6 +1,6 @@
 """Build-time registry for reusable Grok definitions and generated composites.
 
-The legacy GrokTypeBuilder remains isolated until public runtime replacement.
+The historical GrokTypeBuilder is retained only as a test control.
 No matcher instrumentation or graph traversal belongs in this registry.
 """
 from collections.abc import Iterable, Mapping

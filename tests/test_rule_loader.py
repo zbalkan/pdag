@@ -91,13 +91,14 @@ class LoaderTests(unittest.TestCase):
             self.assertEqual(base, {"ATOM": "a\u00a0  "})
             self.assertEqual(complex_, {"RULE": "%{ATOM:value}"})
 
-    def test_legacy_initialization_reports_loader_errors(self):
+    def test_public_initialization_reports_loader_errors(self):
         from grok_lognorm import GrokLogNorm
+        from motif_registry import InvalidRulebaseError
 
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, "patterns").write_text("BAD %{MISSING}\n", encoding="utf-8")
             with self.assertLogs(level="ERROR") as logs:
-                engine = GrokLogNorm(directory, False)
-            self.assertFalse(engine.is_ready())
+                with self.assertRaisesRegex(InvalidRulebaseError, "undefined reference MISSING"):
+                    GrokLogNorm(directory, False, entrypoints=("BAD",))
             self.assertIn("BAD: undefined reference MISSING", "\n".join(logs.output))
             self.assertNotIn("No base patterns found", "\n".join(logs.output))

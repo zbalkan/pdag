@@ -1,2 +1,1 @@
 pcre2==0.7.1
-networkx==3.5
