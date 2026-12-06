@@ -84,8 +84,8 @@ class MotifGraphBuilderTests(unittest.TestCase):
                                    ("%{A:x}", True)):
                 raw = atom + marker + "*b"
                 with self.subTest(raw=raw):
-                    base = {"A": "a"}
-                    graph, registry = build_motif_graph(base, {"R": raw}, ("R",))
+                    base, rules = classify({"A": "a", "R": raw})
+                    graph, registry = build_motif_graph(base, rules, ("R",))
                     rule = registry.entries["R"].compiled
                     self.assertEqual(decompose(raw, rule.source),
                                      (Part("composite", raw),))
@@ -111,7 +111,7 @@ class MotifGraphBuilderTests(unittest.TestCase):
         )
         for raw, accepted, rejected in cases:
             with self.subTest(raw=raw):
-                graph, registry = build_motif_graph({}, {"R": raw}, ("R",))
+                graph, registry = build_motif_graph({"R": raw}, {}, ("R",))
                 rule = registry.entries["R"].compiled
                 oracle = CompleteRule(rule.source, rule.captures, jit=False)
                 for subject, expected in (
