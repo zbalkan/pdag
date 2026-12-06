@@ -45,6 +45,13 @@ def frontier():
             if label == "noopt" and (seen != [3, 2, 1] or result != "accepted"):
                 raise AssertionError(("frontier control", rows[-1]))
     emit("FRONTIER", rows)
+    naive = Region(r"a+(?:aa\z(?C'0')|a\z(?C'1'))",
+                   (Endpoint("FIRST", None, ()), Endpoint("SECOND", None, ())),
+                   pcre2.NOOPT, False)
+    winner = naive.visit("aaa", 0, SearchBudget(), lambda endpoint, end, raw: endpoint.rule)
+    if winner != "SECOND":
+        raise AssertionError(("naive factoring counterexample", winner))
+    emit("NAIVE", {"subject": "aaa", "rule_first": "FIRST", "factored": winner})
 
 
 def whole(base, rules, names, priorities, flags, jit):
@@ -128,6 +135,9 @@ def main():
     compare("priority_prefix", {"W": "[a-z]+"},
             {"A": "%{W:x} common", "B": "%{W:y} common", "C": "%{W:x} common"},
             ("A", "B", "C"), ["abc common", "abc bad"], {"C": 2, "B": 1})
+    compare("quantified_separator", {"W": "[a-z]+"},
+            {"A": "%{W:x} +a", "B": "%{W:x} +b"},
+            ("A", "B"), ["abc a", "abc   b", "abca", "abc b"])
     for count in (8, 32, 128, 256, 512, 1024):
         b = {"WORD": "[a-z]+", "INT": "[0-9]+"}
         c = {f"R{i:04d}": f"%{{WORD:word}} type(?:{i:04d}|common) %{{INT:n:int}}" for i in range(count)}

@@ -30,7 +30,12 @@ def prefix(rule):
     match = _DYNAMIC.match(rule.source)
     if match:
         sep = "\t" if match["sep"] == r"\t" else match["sep"]
-        if not re.fullmatch(match["cls"], sep):
+        tail = rule.source[match.end():]
+        # A quantified separator or ignored syntax before a quantifier
+        # invalidates the unique-prefix proof. Accept only an explicit
+        # next consuming atom/group or the end of the expression.
+        safe_tail = not tail or tail[0] in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _:/,;-" or tail.startswith(("(?<", "(?:"))
+        if safe_tail and not re.fullmatch(match["cls"], sep):
             fields = tuple(c for c in rule.captures if c.group == match["group"])
             if match["group"] is None or len(fields) == 1:
                 return match[0], fields
