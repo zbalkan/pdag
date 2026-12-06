@@ -122,3 +122,7 @@ The PDAG hypothesis is conditionally supported, not universally validated: shari
 ## Proposed next architecture
 
 [ADR-0002 — Native-region normalization research target](adr/0002-native-region-normalization.md) records the evidence-based design hypothesis and explicit acceptance gates. It is proposed, not a change to the qualified production runtime or accepted ADR-0001.
+
+## Procedural IR direction
+
+See [PIR research programme](PROCEDURAL-RESEARCH.md). The procedural PDAG is an independent research target; existing production and regex-native experiments remain controls.
