@@ -6,6 +6,7 @@ from grok_rule_compiler import GrokRuleCompiler
 from motif_graph_builder import Part, build_motif_graph, decompose
 from test_canonical_grammar import DATA, independent_rule, record_key
 from reference_normalizer import CompleteRule
+from priority import Relation, compare
 from search_budget import DEFAULT_MAX_DEPTH, NormalizationResourceError, SearchBudget
 
 
@@ -228,16 +229,61 @@ class MotifGraphBuilderTests(unittest.TestCase):
             self.assertEqual(graph.normalize_with_rule(subject),
                              reverse.normalize_with_rule(subject))
 
+    def test_generated_composite_precedence_and_literal_first(self):
+        definitions = {
+            "NARROW": "[ab]", "BROAD": "[abc]",
+            "R_LITERAL": "pax",
+            "R_NARROW": "p(?:%{NARROW:x})x",
+            "R_BROAD": "p(?:%{BROAD:y})x",
+        }
+        base, complex_ = classify(definitions)
+        names = ("R_LITERAL", "R_NARROW", "R_BROAD")
+        graph, registry = build_motif_graph(base, complex_, names)
+        reverse, _ = build_motif_graph(base, complex_, reversed(names))
+        generated = {m.raw_source: m for m in registry.entries.values()
+                     if m.role == "composite"}
+        narrow = generated["(?:%{NARROW:x})"]
+        broad = generated["(?:%{BROAD:y})"]
+        self.assertIs(compare(narrow.semantic_source, broad.semantic_source),
+                      Relation.STRICT_SUBSET)
+        self.assertGreater(narrow.rank, broad.rank)
+        self.assertEqual(narrow.rank, registry.entries["NARROW"].rank)
+        self.assertEqual(broad.rank, registry.entries["BROAD"].rank)
+        # Literal-first at the common prefix; otherwise strict inclusion.
+        # These expectations follow [ab] < [abc], not observed graph winners.
+        for subject, expected in (
+            ("pax", ("R_LITERAL", {})),
+            ("pbx", ("R_NARROW", {"x": "b"})),
+            ("pcx", ("R_BROAD", {"y": "c"})),
+            ("pdx", None),
+        ):
+            self.assertEqual(record_key(graph.normalize_with_rule(subject)),
+                             record_key(expected))
+            self.assertEqual(record_key(reverse.normalize_with_rule(subject)),
+                             record_key(expected))
+
     def test_canonical_single_rule_and_combined_graphs(self):
         for group in DATA["groups"]:
             definitions = DATA["common_definitions"] | group["definitions"] | group["rules"]
             base, complex_ = classify(definitions)
             names = tuple(group["rules"])
-            graph, _ = build_motif_graph(base, complex_, names)
+            preferences = group.get("priority_preferences")
+            graph, registry = build_motif_graph(base, complex_, names, overrides=preferences)
             reverse, _ = build_motif_graph(dict(reversed(tuple(base.items()))),
                                            dict(reversed(tuple(complex_.items()))),
-                                           reversed(names))
-            single = {name: build_motif_graph(base, complex_, (name,))[0] for name in names}
+                                           reversed(names), overrides=preferences)
+            if group["id"] == "T04_SPECIFICITY":
+                ip, word = (registry.entries[name] for name in ("IPV4", "WORD"))
+                self.assertIs(compare(ip.semantic_source, word.semantic_source),
+                              Relation.STRICT_SUBSET)
+                self.assertGreater(ip.rank, word.rank)
+            if group["id"] == "T05_OVERLAP":
+                flt, hx = (registry.entries[name] for name in ("FLOAT", "HEX"))
+                self.assertIs(compare(flt.semantic_source, hx.semantic_source),
+                              Relation.OVERLAPPING)
+                self.assertGreater(flt.rank, hx.rank)
+            single = {name: build_motif_graph(base, complex_, (name,), overrides=preferences)[0]
+                      for name in names}
             oracle = {name: independent_rule(definitions, name) for name in names}
             uncached = replace(graph, failure_reusable=frozenset())
             uncached_single = {name: replace(g, failure_reusable=frozenset())
@@ -260,12 +306,6 @@ class MotifGraphBuilderTests(unittest.TestCase):
                     self.assertEqual(record_key(actual),
                                      record_key(uncached.normalize_with_rule(subject)))
                     self.assertEqual(record_key(actual), record_key(reverse.normalize_with_rule(subject)))
-                    if group["id"] in ("T04_SPECIFICITY", "T05_OVERLAP") and len(expected) > 1:
-                        # C06 owns final registry precedence qualification.
-                        self.assertIsNotNone(actual)
-                        self.assertIn(actual[0], expected)
-                        self.assertEqual(record_key(actual[1]), record_key(expected[actual[0]]))
-                    else:
-                        winner = case["expected_rule"]
-                        target = None if winner is None else (winner, case["expected_record"])
-                        self.assertEqual(record_key(actual), record_key(target))
+                    winner = case["expected_rule"]
+                    target = None if winner is None else (winner, case["expected_record"])
+                    self.assertEqual(record_key(actual), record_key(target))
