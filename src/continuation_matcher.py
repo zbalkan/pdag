@@ -51,6 +51,7 @@ class ContinuationMatcher:
             raise NormalizationResourceError("Continuation depth limit exceeded")
         budget.consume_call()
         budget.depth += 1
+        budget.peak_depth = max(budget.peak_depth, budget.depth)
         error = None
 
         def callback(block):

@@ -19,6 +19,7 @@ class SearchBudget:
     calls: int = 0
     failure_cache_entries: int = 0
     failure_cache_hits: int = 0
+    peak_depth: int = 0
 
     def consume_call(self) -> None:
         if self.calls >= self.max_calls:
