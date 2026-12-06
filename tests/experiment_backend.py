@@ -26,7 +26,7 @@ class Rule:
     def __init__(self, compiled, flags, jit):
         self.name = compiled.name
         self.active = ContextVar("whole_rule")
-        self.pattern = pcre2.compile(_NATIVE_LIMITS + "(?:" + compiled.source + r")\z(?C1)",
+        self.pattern = pcre2.compile(_NATIVE_LIMITS + r"\A(?:" + compiled.source + r")\z(?C1)",
                                      flags=flags, jit=jit, callout=self.dispatch)
         self.fields = tuple((self.pattern.groupindex[c.group], c) for c in compiled.captures)
 
@@ -66,7 +66,10 @@ class Rule:
         token = self.active.set(callback)
         try:
             try:
-                match = self.pattern.match(subject)
+                # Pattern.match() passes match-time PCRE2_ANCHORED, which
+                # excludes JIT. An explicit compile-time start assertion
+                # permits search() without changing whole-subject semantics.
+                match = self.pattern.search(subject)
             except Exception as exc:
                 if error is not None:
                     raise error
@@ -111,7 +114,8 @@ class WholeRuleDispatch:
         self.metadata = {"rules": len(compiled), "prefix_buckets": len(buckets),
                          "prefix_lengths": self.lengths,
                          "unfiltered_rules": len(buckets.get((0, ""), ())),
-                         "jit": jit, "flags": int(flags)}
+                         "jit_requested": jit, "flags": int(flags),
+                         "anchoring": "explicit_start_end_assertions_search"}
 
     def run(self, subject, budget):
         # Include every compatible bucket, including the empty prefix;
