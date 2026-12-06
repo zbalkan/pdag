@@ -123,14 +123,15 @@ class ProductionFamilyTests(unittest.TestCase):
             inventory["definitions"] += 1
             counts = Counter(p.kind for p in path)
             inventory.update(counts)
+            self.assertLessEqual(counts["motif"] + counts["composite"], 32)
             inventory["with_independent_motif"] += counts["motif"] > 0
             inventory["fully_decomposed"] += counts["composite"] == 0
             if len(path) == 1 and path[0].kind == "composite":
                 whole_composites.append(name)
             if counts["composite"]:
-                self.assertEqual(counts["composite"], 1)
-                self.assertEqual(path[-1].kind, "composite")
-                suffix = path[-1].source
+                inventory["continuing_composites"] += sum(
+                    p.kind == "composite" and not p.terminal for p in path)
+                suffix = next(p.source for p in path if p.kind == "composite")
                 # Classify the first retained syntax, not the reason a split
                 # is unsafe. The whole-rule alternation guard can retain more.
                 start = ("group" if suffix.startswith("(") else

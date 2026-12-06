@@ -39,6 +39,60 @@ class MotifGraphBuilderTests(unittest.TestCase):
                          (Part("literal", "x"), Part("motif", "%{INT:n:int}", "INT"),
                           Part("composite", "(?:y|z)?")))
 
+    def test_bounded_group_decomposition(self):
+        base = {"A": "a", "B": "b"}
+        raw = r"p(?:%{A:x}|-)?\t(?i:%{B:y})%{A:z}"
+        graph, registry = build_motif_graph(base, {"R": raw}, ("R",))
+        rule = registry.entries["R"].compiled
+        self.assertEqual(decompose(raw, rule.source), (
+            Part("literal", "p"),
+            Part("composite", "(?:%{A:x}|-)?", terminal=False),
+            Part("literal", "\t"),
+            Part("composite", "(?i:%{B:y})", terminal=False),
+            Part("motif", "%{A:z}", "A"),
+        ))
+        oracle = CompleteRule(rule.source, rule.captures, jit=False)
+        for subject in ("pa\tBa", "p-\tba", "p\tBa", "p-\tbb", "pa\tBA"):
+            self.assertEqual(graph.normalize(subject), oracle.first_valid_record(subject))
+
+    def test_group_boundaries_and_atomicity(self):
+        cases = (
+            (r"(?:a|ab)c", ("ac", "abc", "ab")),
+            (r"(?>a|ab)c", ("ac", "abc", "ab")),
+            (r"(?:a|b)++b", ("ab", "abb", "b")),
+            (r"(?<x>a|ab)c", ("ac", "abc", "ab")),
+            (r"(?:a(?i)b)c", ("aBc", "aBC", "abc")),
+            (r"(?:a)(?i)b", ("aB", "AB", "ab")),
+            (r"(?:a)(?#comment)*b", ("b", "ab", "aaab")),
+            (r"(?:\Q(a)\E|[()])%{A:x}", ("(a)a", "(a", ")a")),
+            (r"a(?<=a)%{A:x}", ("aa", "ab")),
+        )
+        for raw, subjects in cases:
+            with self.subTest(raw=raw):
+                base, rules = classify({"A": "a", "R": raw})
+                graph, registry = build_motif_graph(base, rules, ("R",))
+                rule = registry.entries["R"].compiled
+                oracle = CompleteRule(rule.source, rule.captures, jit=False)
+                for subject in subjects:
+                    self.assertEqual(graph.normalize(subject), oracle.first_valid_record(subject))
+
+    def test_composite_terminal_identity_and_depth(self):
+        base = {"A": "a"}
+        rules = {"SHORT": "(?<x>a)", "LONG": "(?<x>a)b"}
+        graph, _ = build_motif_graph(base, rules, rules)
+        self.assertEqual(len(graph.nodes[0].edges), 2)
+        self.assertEqual(graph.normalize_with_rule("a"), ("SHORT", {"x": "a"}))
+        self.assertEqual(graph.normalize_with_rule("ab"), ("LONG", {"x": "a"}))
+        raw = "".join(f"(?:%{{A:f{i}}})" for i in range(33))
+        graph, registry = build_motif_graph(base, {"R": raw}, ("R",))
+        rule = registry.entries["R"].compiled
+        parts = decompose(raw, rule.source)
+        self.assertEqual(len(parts), DEFAULT_MAX_DEPTH)
+        self.assertTrue(parts[-1].terminal)
+        self.assertTrue(all(not p.terminal for p in parts[:-1]))
+        self.assertEqual(graph.normalize("a"*33),
+                         CompleteRule(rule.source, rule.captures, jit=False).first_valid_record("a"*33))
+
     def test_shared_executable_edges_and_capture_identity(self):
         base = {"WORD": "[a-z]+"}
         rules = {"A": "id %{WORD:x} a", "B": "id %{WORD:x} b",

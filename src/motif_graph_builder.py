@@ -1,16 +1,17 @@
 """Conservative motif-first construction over validated Grok expressions.
 
-Expose independent leading references and literal atoms. Keep the remaining
+Expose independent references, literal atoms and complete top-level groups. Keep the remaining
 dependent expression intact when a safe boundary cannot be established.
 Registry ranks are prepared before graph publication; C06 qualifies precedence.
 """
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import re
 from typing import Literal
 
 from continuation_matcher import ContinuationMatcher
 from grok_rule_compiler import (
-    GrokRuleCompiler, _REFERENCE, _NATIVE, _OPTION, _class_end, _escape_end,
+    GrokRuleCompiler, _REFERENCE, _NATIVE, _OPTION, _GROUP, _class_end, _escape_end,
 )
 from motif_registry import InvalidRulebaseError, MotifRegistry, build_registry
 from normalization_graph import Edge, FieldPath, GraphBuilder, NormalizationGraph, literal_matcher
@@ -22,6 +23,7 @@ class Part:
     kind: Literal["literal", "motif", "composite"]
     source: str
     motif: str = ""
+    terminal: bool = True
 
 
 _META = frozenset(r"\.^$|?*+()[]{}")
@@ -59,6 +61,55 @@ def _top_level_alternation(source: str) -> bool:
     return False
 
 
+_QUANTIFIER = re.compile(r"(?:[?*+]|\{[0-9]+(?:,[0-9]*)?\})[?+]?")
+
+def _group_end(source: str, start: int) -> int | None:
+    """Find one complete group, including nested lexical islands.
+
+    Unscoped option settings are not groups and cannot be relocated.
+    Keep the entire atom and its quantifier together.
+    """
+    option = _OPTION.match(source, start)
+    if source.startswith("(?#", start) or (option is not None and option[1] == ")"):
+        return None
+    depth = 0
+    i = start
+    while i < len(source):
+        if source[i] == "\\":
+            i = _escape_end(source, i)
+            continue
+        if source[i] == "[":
+            i = _class_end(source, i)
+            continue
+        if source.startswith("(?#", i):
+            i = source.index(")", i + 3) + 1
+            continue
+        if (reference := _REFERENCE.match(source, i)) is not None:
+            i = reference.end()
+            continue
+        if source[i] == "(":
+            if (option := _OPTION.match(source, i)) is not None:
+                if option[1] == ":":
+                    depth += 1
+                i = option.end()
+                continue
+            depth += 1
+            if (native := _NATIVE.match(source, i)) is not None:
+                i = native.end()
+                continue
+            if (group := _GROUP.match(source, i)) is not None:
+                i = group.end()
+                continue
+        elif source[i] == ")":
+            depth -= 1
+            if depth == 0:
+                end = i + 1
+                quantifier = _QUANTIFIER.match(source, end)
+                return quantifier.end() if quantifier is not None else end
+        i += 1
+    return None
+
+
 def decompose(raw: str, expanded: str) -> tuple[Part, ...]:
     """Plan a validated rule; preserve unsupported boundaries as composites.
 
@@ -80,6 +131,9 @@ def decompose(raw: str, expanded: str) -> tuple[Part, ...]:
         if (reference := _REFERENCE.match(raw, i)) is not None:
             part = Part("motif", reference[0], reference[1])
             end = reference.end()
+        elif raw[i] == "(" and (group_end := _group_end(raw, i)) is not None:
+            end = group_end
+            part = Part("composite", raw[i:end], terminal=False)
         elif raw[i] == "\\" and raw[i+1:i+2] in _ESCAPED_LITERAL:
             part = Part("literal", _ESCAPED_LITERAL[raw[i+1]])
             end = i + 2
@@ -96,7 +150,7 @@ def decompose(raw: str, expanded: str) -> tuple[Part, ...]:
                 or raw.startswith("(?#", end)
                 or option is not None and option[1] == ")"):
             break
-        if part.kind == "motif":
+        if part.kind != "literal":
             native_count += 1
             if native_count == DEFAULT_MAX_DEPTH:
                 last_native_boundary = (len(parts), i)
@@ -113,6 +167,8 @@ def decompose(raw: str, expanded: str) -> tuple[Part, ...]:
             length, i = last_native_boundary
             del parts[length:]
         parts.append(Part("composite", raw[i:]))
+    if parts and parts[-1].kind == "composite":
+        parts[-1] = replace(parts[-1], terminal=True)
     return tuple(parts)
 
 
@@ -227,7 +283,7 @@ def build_motif_graph(
                         rank = entry.rank
                         captures = entry.compiled.captures
                         matcher = ContinuationMatcher(entry.compiled.source,
-                                                      entry.compiled.captures, terminal=True)
+                                                      entry.compiled.captures, terminal=part.terminal)
                     else:
                         rank = registry.entries[part.motif].rank
                         fragment = GrokRuleCompiler(base, complex_ | {synthetic: part.source})
@@ -238,7 +294,10 @@ def build_motif_graph(
                 rank, matcher, paths = matchers[part]
                 target = builder.add_node()
                 incoming[target] = paths
-                builder.add_edge(node, Edge(target, rank, (part.kind, part.source), matcher))
+                order_key = (part.kind, part.source)
+                if part.kind == "composite" and not part.terminal:
+                    order_key += ("continuing",)
+                builder.add_edge(node, Edge(target, rank, order_key, matcher))
                 transitions[key] = target
             node = transitions[key]
         builder.mark_accepting(node, name)

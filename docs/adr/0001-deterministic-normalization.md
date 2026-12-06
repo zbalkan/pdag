@@ -50,9 +50,13 @@ The existing whole-rule compiler preserves named/unnamed references, native name
 
 Maintain a whole-rule PCRE2 oracle for single-rule extraction and independently expanded fixtures. An independent motif traversal oracle or explicit golden cases must establish candidate-first ambiguity winners; full-rule reference membership alone is insufficient. Production integration requires the supported corpus, malformed definitions, nullable/ambiguous inputs, contextual assertions, error propagation, resource and concurrency tests. No production performance superiority is assumed.
 
+## Qualified failure reuse
+
+V09 permits bounded invocation-local failure memoization for production trie nodes with statically conflict-free ancestor capture occurrences and no ancestor/downstream path overlap. Only completed failures are cached; exceptions propagate. Cache saturation stops insertion. Logical winners and extraction are preserved; reduced resource work may turn a previous exhaustion into ordinary rejection. Eligible-state expansion is bounded by V(n+1) when all relevant states are eligible and storage does not saturate; native candidate enumeration and ineligible states are not covered by this bound. See the roadmap for qualification evidence.
+
 ## Deferred work
 
-Retain selective extraction (M21) as the appropriate extraction implementation. Defer atomic fast path (M22), boundary pruning (M23A), suffix merging, graph minimization, memoization, custom extraction journals, alternate bindings, native extensions and expansion of the priority proof grammar absent demonstrated need. Literal compaction is optional after correctness qualification. Keep legacy runtime only until replacement qualification and integration; remove superseded code and unjustified dependencies thereafter.
+Retain selective extraction (M21) as the appropriate extraction implementation. Defer atomic fast path (M22), boundary pruning (M23A), suffix merging, graph minimization, custom extraction journals, alternate bindings, native extensions and expansion of the priority proof grammar absent demonstrated need. Literal compaction is optional after correctness qualification. Keep legacy runtime only until replacement qualification and integration; remove superseded code and unjustified dependencies thereafter.
 
 ## Reference and lineage
 
