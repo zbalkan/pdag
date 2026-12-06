@@ -1,8 +1,8 @@
 """C05 production family qualification and corpus decomposition inventory.
 
 The whole-rule reference shares compiler expansion but not traversal or
-extraction. Canonical fixtures independently qualify expansion. Ambiguous
-family winners are diagnostic until C06 establishes the final policy.
+extraction. Canonical fixtures independently qualify expansion. An independent
+per-rule trace oracle qualifies exact candidate-first ambiguity winners.
 """
 from collections import Counter
 import json
@@ -11,6 +11,7 @@ from dataclasses import replace
 
 from motif_graph_builder import build_motif_graph, decompose
 from reference_normalizer import CompleteRule
+from reference_precedence import make_rule_trace, trace_winner
 from rule_loader import RuleLoader
 from test_zeek_family import ENTRYPOINTS
 from test_zeek_motif_pilot import ROOT, fixtures, record_key
@@ -44,6 +45,11 @@ class ProductionFamilyTests(unittest.TestCase):
                                      registry.entries[name].compiled.captures, jit=False)
                   for name in ENTRYPOINTS}
 
+        trace = {name: make_rule_trace(base, complex_, registry, name)
+                 for name in ENTRYPOINTS}
+        for left, right in (("BRO_DATA", "ZEEK_DATA"), ("BRO_BOOL", "ZEEK_BOOL")):
+            self.assertEqual(registry.entries[left].rank, registry.entries[right].rank)
+
         common = ["1700000000.123", "C123", "192.0.2.1", "1234",
                   "192.0.2.2", "80"]
         cases = [(origin, label, subject) for origin, label, subject in fixtures()]
@@ -65,7 +71,8 @@ class ProductionFamilyTests(unittest.TestCase):
         observed = set()
         winners = Counter()
         ambiguous = rejected = 0
-        for origin, label, subject in cases:
+        ambiguity_evidence = []
+        for index, (origin, label, subject) in enumerate(cases):
             with self.subTest(origin=origin, label=label, subject=subject):
                 expected = {name: record for name, ref in oracle.items()
                             if (record := ref.first_valid_record(subject)) is not None}
@@ -95,12 +102,29 @@ class ProductionFamilyTests(unittest.TestCase):
                                  record_key(reverse.normalize_with_rule(subject)))
                 if expected:
                     self.assertIsNotNone(actual)
-                    self.assertIn(actual[0], expected)
-                    self.assertEqual(record_key(actual[1]), record_key(expected[actual[0]]))
-                    winners[actual[0]] += 1
+                    if len(expected) > 1:
+                        # Failed rules cannot change the first successful path
+                        # under fixed ranks in a normally completed search.
+                        traces = {name: trace[name](subject) for name in expected}
+                        for name, result in traces.items():
+                            self.assertIsNotNone(result, name)
+                            self.assertEqual(record_key(result[1]), record_key(expected[name]))
+                        winner = trace_winner(traces)
+                        ambiguity_evidence.append({
+                            "case": index, "origin": origin, "label": label,
+                            "eligible": sorted(expected), "winner": winner,
+                        })
+                    else:
+                        winner = next(iter(expected))
+                    self.assertEqual(record_key(actual), record_key((winner, expected[winner])))
+                    winners[winner] += 1
                 else:
                     self.assertIsNone(actual)
         self.assertEqual(observed, set(ENTRYPOINTS))
+        self.assertEqual(len(ambiguity_evidence), ambiguous)
+        self.assertEqual(ambiguous, 21)
+        print("C06_FAMILY_AMBIGUITIES " + json.dumps(ambiguity_evidence, sort_keys=True),
+              flush=True)
         edges = [edge for node in graph.nodes for edge in node.edges]
         print("C05_PRODUCTION_FAMILY " + json.dumps({
             "cases": len(cases), "matched": len(cases)-rejected,

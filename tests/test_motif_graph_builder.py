@@ -6,6 +6,7 @@ from grok_rule_compiler import GrokRuleCompiler
 from motif_graph_builder import Part, build_motif_graph, decompose
 from test_canonical_grammar import DATA, independent_rule, record_key
 from reference_normalizer import CompleteRule
+from reference_precedence import make_rule_trace, trace_winner
 from priority import Relation, compare
 from search_budget import DEFAULT_MAX_DEPTH, NormalizationResourceError, SearchBudget
 
@@ -285,6 +286,7 @@ class MotifGraphBuilderTests(unittest.TestCase):
             single = {name: build_motif_graph(base, complex_, (name,), overrides=preferences)[0]
                       for name in names}
             oracle = {name: independent_rule(definitions, name) for name in names}
+            trace = {name: make_rule_trace(base, complex_, registry, name) for name in names}
             uncached = replace(graph, failure_reusable=frozenset())
             uncached_single = {name: replace(g, failure_reusable=frozenset())
                                for name, g in single.items()}
@@ -307,5 +309,11 @@ class MotifGraphBuilderTests(unittest.TestCase):
                                      record_key(uncached.normalize_with_rule(subject)))
                     self.assertEqual(record_key(actual), record_key(reverse.normalize_with_rule(subject)))
                     winner = case["expected_rule"]
+                    if len(expected) > 1:
+                        traces = {name: trace[name](subject) for name in expected}
+                        for name, result in traces.items():
+                            self.assertIsNotNone(result, name)
+                            self.assertEqual(record_key(result[1]), record_key(expected[name]))
+                        self.assertEqual(trace_winner(traces), winner)
                     target = None if winner is None else (winner, case["expected_record"])
                     self.assertEqual(record_key(actual), record_key(target))
