@@ -186,7 +186,8 @@ def delimiter():
         fused_builder.add_edge(node, Edge(target, 1, ("literal", char), literal_matcher(char)))
         node = target
     fused_builder.mark_accepting(node, "R")
-    runs = {"split": graph_run(graph), "fused": graph_run(fused_builder.freeze()), "whole": whole}
+    runs = {"split": graph_run(replace(graph, failure_reusable=frozenset())),
+            "fused": graph_run(fused_builder.freeze()), "whole": whole}
     rows = []
     for n in (8, 80, 800):
         for suffix in ("END", "BAD"):
@@ -280,7 +281,7 @@ def renamed(source, mapping):
     return "".join(parts)
 
 
-def native_tree(base, complex_, graph, flags):
+def native_tree(base, complex_, graph, flags, *, start_node=0):
     """E06: compile the ordered production trie into a factored expression.
 
     Research prototype: expand each nonliteral edge, rename captures, keep
@@ -322,7 +323,8 @@ def native_tree(base, complex_, graph, flags):
             return "(?!)"
         return "(?:" + "|".join(alternatives) + ")" if len(alternatives) > 1 else alternatives[0]
 
-    source = _NATIVE_LIMITS + "(?:" + emit(0) + r")(?C1)"
+    source = _NATIVE_LIMITS + "(?:" + emit(start_node) + r")(?C1)"
+    size = {"source_chars": len(source), "capture_fields": len(fields), "markers": len(markers)}
     # One invocation at a time: explicitly an experimental single-threaded
     # control, not a concurrent public API.
     result = error = None
@@ -353,7 +355,11 @@ def native_tree(base, complex_, graph, flags):
             error = exc
             return pcre2.CalloutReturn.ABORT
 
-    pattern = pcre2.compile(source, flags=flags, jit=False, callout=callback)
+    try:
+        pattern = pcre2.compile(source, flags=flags, jit=False, callout=callback)
+    except pcre2.PatternError as exc:
+        exc.research_size = size
+        raise
 
     def run(subject, *, serialize=True):
         nonlocal result, error, events
@@ -376,7 +382,7 @@ def native_tree(base, complex_, graph, flags):
         if (matched is None) != (result is None):
             raise AssertionError("inconsistent native acceptance")
         return (key(result) if serialize else (None, result)), events
-    return run, {"source_chars": len(source), "capture_fields": len(fields), "markers": len(markers)}
+    return run, size
 
 
 def compare_native(base, complex_, graph, cases, label, check_golden=False):
@@ -391,7 +397,7 @@ def compare_native(base, complex_, graph, cases, label, check_golden=False):
         try:
             run, size = native_tree(base, complex_, graph, flags)
         except pcre2.PatternError as exc:
-            rows[mode] = {"compile_error": str(exc)}
+            rows[mode] = {**exc.research_size, "compile_error": str(exc)}
             continue
         differences = []
         total_events = 0
@@ -546,7 +552,7 @@ def scaling():
             try:
                 native, native_size = native_tree(base, rules, graph, pcre2.NOOPT)
             except pcre2.PatternError as exc:
-                native_row = {"compile_error": str(exc)}
+                native_row = {**exc.research_size, "compile_error": str(exc)}
             else:
                 native_ms = (perf_counter_ns() - start) / 1e6
                 diffs = []
@@ -572,6 +578,109 @@ def scaling():
     return rows
 
 
+
+def optional_fields():
+    """E09: isolate conservative capture analysis and optional alternatives.
+
+    The two head grammars have disjoint alternatives, identical one-character
+    consumption and identical extraction. The second spelling moves the
+    capture outside the alternation. Do not force-enable cache eligibility or
+    remove the overlapping absent/value alternatives.
+    """
+    base = {"ALPHA": "[a-z]", "DIGIT": "[0-9]",
+            "HEAD": "(?:[a-z]|[0-9])", "FIELD": "[^;]+"}
+    rows = []
+    for count in (4, 8, 12, 16):
+        tail = "".join(f"(?:-|%{{FIELD:f{i}}});" for i in range(count)) + "END"
+        variants = {}
+        for mode, prefix in (
+            ("branch_captures", "(?:%{ALPHA:x}|%{DIGIT:x});"),
+            ("factored_capture", "%{HEAD:x};"),
+        ):
+            rules = {"R": prefix + tail}
+            graph, registry = build_motif_graph(base, rules, rules)
+            whole, _ = sequential([registry.entries["R"].compiled])
+            variants[mode] = (graph, whole)
+        row = {"optional_fields": count, "modes": {}}
+        for mode, (graph, whole) in variants.items():
+            entry = {"nodes": len(graph.nodes), "cache_eligible": len(graph.failure_reusable),
+                     "subjects": {}}
+            for first in ("a", "1"):
+                for suffix in ("END", "BAD"):
+                    subject = first + ";" + "-;" * count + suffix
+                    golden = ("R", {"x": first}) if suffix == "END" else None
+                    observations = {}
+                    for kind, run in (("graph", graph_run(graph)),
+                                      ("uncached", graph_run(replace(graph, failure_reusable=frozenset()))),
+                                      ("whole", whole)):
+                        actual, work = observe(run, subject)
+                        if actual[1] != record_key(golden):
+                            raise AssertionError(("optional-fields extraction", mode, count, actual))
+                        if golden is not None and actual != key(golden):
+                            raise AssertionError(("optional-fields valid path exhausted", mode, count))
+                        observations[kind] = {"error": actual[0], **work}
+                    entry["subjects"][first + "_" + suffix] = observations
+            row["modes"][mode] = entry
+        rows.append(row)
+    return rows
+
+
+def file_path_census(base, complex_, family_graph):
+    """E09 corpus attribution: inspect real host captures and actual work."""
+    graph, _ = build_motif_graph(base, complex_, ("ZEEK_FILES",))
+    path = []
+    node = 0
+    while graph.nodes[node].edges:
+        edges = graph.nodes[node].edges
+        if len(edges) != 1:
+            raise AssertionError("Expected a single selected rule path")
+        edge = edges[0]
+        repeats = {}
+        if isinstance(edge.matcher, ContinuationMatcher):
+            counts = Counter(".".join(c.path) for _, c in edge.matcher._fields)
+            repeats = {name: n for name, n in counts.items() if n > 1}
+        path.append({"edge": " ".join(edge.order_key), "target": edge.target,
+                     "cache_eligible": edge.target in graph.failure_reusable,
+                     "repeated_capture_paths": repeats})
+        node = edge.target
+    rows = []
+    for i, (origin, label, subject) in enumerate(family_cases()):
+        if i < 44:
+            continue
+        rows.append({"case": i, "origin": origin, "label": label,
+                     **census(family_graph, [(str(i), subject, None)])})
+    return {"nodes": len(graph.nodes), "eligible_nodes": len(graph.failure_reusable),
+            "path": path, "family_cases": rows}
+
+
+def partition_feasibility(base, complex_, graph):
+    """E10: compile-only frontier; no claim of contextual equivalence.
+
+    When a region exceeds PCRE2's compilation limits, retry each child
+    subtree, leaving the incoming edge outside the native region. This is
+    an inventory of possible region boundaries, not an execution strategy.
+    """
+    regions, excluded, failures = [], [], []
+
+    def walk(node, depth):
+        try:
+            _, size = native_tree(base, complex_, graph, pcre2.NOOPT, start_node=node)
+        except pcre2.PatternError as exc:
+            failures.append({"node": node, "depth": depth,
+                             **exc.research_size, "error": str(exc)})
+        else:
+            regions.append({"node": node, "depth": depth, **size})
+            return
+        if graph.nodes[node].accepting:
+            excluded.extend(graph.nodes[node].accepting)
+        for edge in graph.nodes[node].edges:
+            walk(edge.target, depth+1)
+
+    walk(0, 0)
+    return {"regions": regions, "uncompiled_accepting_rules": excluded,
+            "failed_region_attempts": failures}
+
+
 def main():
     report("ENV", {"binding": pcre2.__version__, "native": pcre2.__libpcre2_version__})
     report("E02_BINDING", binding())
@@ -589,6 +698,9 @@ def main():
         report("E01_CENSUS", {"dataset": label, **census(graph, cases)})
         report("E04_LITERAL", {"dataset": label, **compare_compaction(graph, cases)})
         report("E06_NATIVE", {"dataset": label, "modes": compare_native(base, complex_, graph, cases, label)})
+        report("E10_REGIONS", {"dataset": label, **partition_feasibility(base, complex_, graph)})
+        if label == "zeek_bro":
+            report("E09_FILES", file_path_census(base, complex_, graph))
     names = tuple(f"RULE{i:02d}" for i in range(8))
     definitions = {name: f"event source service instance type{i:02d} %{{INT:n:int}}"
                    for i, name in enumerate(names)}
@@ -615,6 +727,7 @@ def main():
     report("E05_GRANULARITY", granularity())
     report("E07_STRESS", stress())
     report("E08_SCALING", scaling())
+    report("E09_OPTIONAL_FIELDS", optional_fields())
 
 
 if __name__ == "__main__":
