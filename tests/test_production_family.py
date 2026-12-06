@@ -17,6 +17,27 @@ from test_zeek_family import ENTRYPOINTS
 from test_zeek_motif_pilot import ROOT, fixtures, record_key
 
 
+def family_cases():
+    common = ["1700000000.123", "C123", "192.0.2.1", "1234",
+              "192.0.2.2", "80"]
+    cases = [(origin, label, subject) for origin, label, subject in fixtures()]
+    for family, count in (("ZEEK", 30), ("BRO", 27)):
+        cases.append((family+"_HTTP", "synthetic-http",
+                      "\t".join(common+["1"]+["-"]*(count-7))))
+    for family in ("ZEEK", "BRO"):
+        cases.append((family+"_FILES", "synthetic-files",
+                      "\t".join([common[0], "F123"]+["-"]*21)))
+    # Exercise the capture-bearing unnamed Zeek host-list references,
+    # not just the unset marker used by the earlier family fixture.
+    for label, tx, rx in (
+        ("single-hosts", "192.0.2.1", "192.0.2.2"),
+        ("multiple-hosts", "192.0.2.1,192.0.2.3", "192.0.2.2,192.0.2.4"),
+    ):
+        cases.append(("ZEEK_FILES", label,
+                      "\t".join([common[0], "F123", tx, rx]+["-"]*19)))
+    return cases
+
+
 class ProductionFamilyTests(unittest.TestCase):
     def test_family_and_decomposition_inventory(self):
         loader = RuleLoader(str(ROOT / "patterns"), False)
@@ -53,23 +74,7 @@ class ProductionFamilyTests(unittest.TestCase):
         for left, right in (("BRO_DATA", "ZEEK_DATA"), ("BRO_BOOL", "ZEEK_BOOL")):
             self.assertEqual(registry.entries[left].rank, registry.entries[right].rank)
 
-        common = ["1700000000.123", "C123", "192.0.2.1", "1234",
-                  "192.0.2.2", "80"]
-        cases = [(origin, label, subject) for origin, label, subject in fixtures()]
-        for family, count in (("ZEEK", 30), ("BRO", 27)):
-            cases.append((family+"_HTTP", "synthetic-http",
-                          "\t".join(common+["1"]+["-"]*(count-7))))
-        for family in ("ZEEK", "BRO"):
-            cases.append((family+"_FILES", "synthetic-files",
-                          "\t".join([common[0], "F123"]+["-"]*21)))
-        # Exercise the capture-bearing unnamed Zeek host-list references,
-        # not just the unset marker used by the earlier family fixture.
-        for label, tx, rx in (
-            ("single-hosts", "192.0.2.1", "192.0.2.2"),
-            ("multiple-hosts", "192.0.2.1,192.0.2.3", "192.0.2.2,192.0.2.4"),
-        ):
-            cases.append(("ZEEK_FILES", label,
-                          "\t".join([common[0], "F123", tx, rx]+["-"]*19)))
+        cases = family_cases()
 
         observed = set()
         winners = Counter()
