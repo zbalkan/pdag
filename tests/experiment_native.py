@@ -33,9 +33,9 @@ class Endpoint:
 
 
 class Region:
-    def __init__(self, source, endpoints, flags, jit):
+    def __init__(self, source, endpoints, flags, jit, *, directives=""):
         self.active = ContextVar("native_region")
-        self.pattern = pcre2.compile(_NATIVE_LIMITS + r"\G(?:" + source + ")",
+        self.pattern = pcre2.compile(_NATIVE_LIMITS + directives + r"\G(?:" + source + ")",
                                      flags=flags, jit=jit,
                                      callout=self.dispatch)
         self.endpoints = tuple(
