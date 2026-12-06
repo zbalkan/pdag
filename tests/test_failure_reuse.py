@@ -7,7 +7,8 @@ import json
 import unittest
 from pathlib import Path
 
-from motif_graph_builder import build_motif_graph
+from motif_graph_builder import build_motif_graph, _failure_reusable
+from normalization_graph import Edge, GraphBuilder, literal_matcher
 from reference_normalizer import CompleteRule
 from rule_loader import RuleLoader
 from search_budget import NormalizationResourceError, SearchBudget
@@ -33,6 +34,56 @@ def observe(graph, subject):
 
 
 class FailureReuseBaselineTests(unittest.TestCase):
+    def test_static_eligibility(self):
+        base = {"DATA": ".*?", "EMPTY": ""}
+        cases = (
+            ("%{DATA:a}%{DATA:b}%{EMPTY:c}", (True, True, True, True)),
+            ("%{DATA:x}%{DATA:x}%{EMPTY:tail}", (True, False, False, False)),
+            ("%{DATA:a}%{DATA:[a][b]}%{EMPTY:tail}", (True, False, False, False)),
+            ("%{DATA:[a][b]}%{DATA:[a][c]}", (True, True, True)),
+            ("%{DATA:x}!", (True, True, True)),
+        )
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                graph, _ = build_motif_graph(base, {"R": raw}, ("R",))
+                self.assertEqual(tuple(i in graph.failure_reusable
+                                       for i in range(len(graph.nodes))), expected)
+
+    def test_composite_capture_occurrences_and_branches(self):
+        base = {"DATA": ".*?"}
+        rules = {"A": "%{DATA:x}a", "B": "%{DATA:x}(?:%{DATA:x})",
+                 "C": "%{DATA:y}b"}
+        graph, _ = build_motif_graph(base, rules, rules)
+        reverse, _ = build_motif_graph(base, rules, reversed(rules))
+        self.assertEqual(graph.failure_reusable, reverse.failure_reusable)
+        for edge in graph.nodes[0].edges:
+            if edge.order_key[1] == "%{DATA:x}":
+                self.assertNotIn(edge.target, graph.failure_reusable)
+                for child in graph.nodes[edge.target].edges:
+                    if child.order_key[0] == "composite":
+                        self.assertNotIn(child.target, graph.failure_reusable)
+                    else:
+                        self.assertIn(child.target, graph.failure_reusable)
+            else:
+                self.assertIn(edge.target, graph.failure_reusable)
+        # Multiple capture occurrences inside one composite must not collapse.
+        composite, _ = build_motif_graph(base,
+            {"R": "(?:%{DATA:x}%{DATA:x})"}, ("R",))
+        self.assertEqual(composite.failure_reusable, frozenset({0}))
+
+    def test_unqualified_graphs_abstain(self):
+        builder = GraphBuilder()
+        a = builder.add_node()
+        b = builder.add_node()
+        end = builder.add_node(rule="R")
+        for source, target, key in ((0, a, "a"), (0, b, "b"),
+                                    (a, end, "c"), (b, end, "d")):
+            builder.add_edge(source, Edge(target, 1, (key,), literal_matcher(key)))
+        graph = builder.freeze()
+        self.assertFalse(graph.failure_reusable)
+        self.assertFalse(_failure_reusable(graph, {a: (), b: (), end: ()}))
+        self.assertFalse(_failure_reusable(graph, {}))
+
     def test_synthetic_partition_growth(self):
         observations = []
         for count in (2, 3, 4):
@@ -64,6 +115,7 @@ class FailureReuseBaselineTests(unittest.TestCase):
         graph, registry = build_motif_graph(base, complex_, (name,))
         rule = registry.entries[name].compiled
         oracle = CompleteRule(rule.source, rule.captures, jit=False)
+        self.assertEqual(graph.failure_reusable, frozenset(range(len(graph.nodes))))
         observations = []
         for fields in (10, 20, 30, 40):
             subject = "SERVICE ALERT: " + ";".join(["x"] * fields)

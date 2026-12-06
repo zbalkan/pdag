@@ -71,6 +71,8 @@ def materialize(assignments: tuple[Assignment, ...]) -> dict | None:
 @dataclass(frozen=True, slots=True)
 class NormalizationGraph:
     nodes: tuple[Node, ...]
+    # Only the qualified production trie builder supplies these node identities.
+    failure_reusable: frozenset[int] = frozenset()
 
     def normalize(self, text: str) -> dict | None:
         """Return the record, preserving the existing record-only interface."""

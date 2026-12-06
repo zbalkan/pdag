@@ -13,7 +13,7 @@ from grok_rule_compiler import (
     GrokRuleCompiler, _REFERENCE, _NATIVE, _OPTION, _class_end, _escape_end,
 )
 from motif_registry import InvalidRulebaseError, MotifRegistry, build_registry
-from normalization_graph import Edge, GraphBuilder, NormalizationGraph, literal_matcher
+from normalization_graph import Edge, FieldPath, GraphBuilder, NormalizationGraph, literal_matcher
 from search_budget import DEFAULT_MAX_DEPTH
 
 
@@ -116,6 +116,58 @@ def decompose(raw: str, expanded: str) -> tuple[Part, ...]:
     return tuple(parts)
 
 
+def _conflict(left: FieldPath, right: FieldPath) -> bool:
+    """Equal paths and scalar/object prefix overlaps can reject extraction."""
+    length = min(len(left), len(right))
+    return left[:length] == right[:length]
+
+
+def _failure_reusable(graph: NormalizationGraph,
+                      incoming: Mapping[int, tuple[FieldPath, ...]]) -> frozenset[int]:
+    """Qualify failure reuse only for the production trie and known captures.
+
+    Incoming metadata retains capture occurrences, including duplicates.
+    Downstream unions need only distinct paths: mutually exclusive branches
+    may over-restrict eligibility, but cannot make an unsafe node eligible.
+    """
+    ancestors: dict[int, tuple[FieldPath, ...]] = {0: ()}
+    inconsistent: set[int] = set()
+    order = [0]
+    for node in order:
+        for edge in graph.nodes[node].edges:
+            child = edge.target
+            if child in ancestors or child not in incoming:
+                return frozenset()
+            paths = ancestors[node]
+            for path in incoming[child]:
+                if node in inconsistent or child in inconsistent or any(
+                    _conflict(path, previous) for previous in paths
+                ):
+                    inconsistent.add(child)
+                paths += (path,)
+            if node in inconsistent:
+                inconsistent.add(child)
+            ancestors[child] = paths
+            order.append(child)
+    if len(order) != len(graph.nodes):
+        return frozenset()
+
+    downstream: dict[int, set[FieldPath]] = {}
+    reusable = set()
+    for node in reversed(order):
+        paths: set[FieldPath] = set()
+        for edge in graph.nodes[node].edges:
+            paths.update(incoming[edge.target])
+            paths.update(downstream[edge.target])
+        downstream[node] = paths
+        if node not in inconsistent and not any(
+            _conflict(ancestor, descendant)
+            for ancestor in ancestors[node] for descendant in paths
+        ):
+            reusable.add(node)
+    return frozenset(reusable)
+
+
 def build_motif_graph(
     base: Mapping[str, str], complex_: Mapping[str, str],
     entrypoints: Iterable[str], *, overrides: Mapping[str, int] | None = None,
@@ -159,6 +211,7 @@ def build_motif_graph(
     builder = GraphBuilder()
     transitions = {}
     matchers = {}
+    incoming = {}
     for name, path in plans.items():
         node = 0
         for part in path:
@@ -168,21 +221,26 @@ def build_motif_graph(
                     if part.kind == "literal":
                         rank = literal_rank
                         matcher = literal_matcher(part.source)
+                        captures = ()
                     elif part.kind == "composite":
                         entry = registry.entries[composite_names[part.source]]
                         rank = entry.rank
+                        captures = entry.compiled.captures
                         matcher = ContinuationMatcher(entry.compiled.source,
                                                       entry.compiled.captures, terminal=True)
                     else:
                         rank = registry.entries[part.motif].rank
                         fragment = GrokRuleCompiler(base, complex_ | {synthetic: part.source})
                         compiled = fragment.compile_rule(synthetic, jit=False)
-                        matcher = ContinuationMatcher(compiled.source, compiled.captures)
-                    matchers[part] = rank, matcher
-                rank, matcher = matchers[part]
+                        captures = compiled.captures
+                        matcher = ContinuationMatcher(compiled.source, captures)
+                    matchers[part] = rank, matcher, tuple(c.path for c in captures)
+                rank, matcher, paths = matchers[part]
                 target = builder.add_node()
+                incoming[target] = paths
                 builder.add_edge(node, Edge(target, rank, (part.kind, part.source), matcher))
                 transitions[key] = target
             node = transitions[key]
         builder.mark_accepting(node, name)
-    return builder.freeze(), registry
+    graph = builder.freeze()
+    return NormalizationGraph(graph.nodes, _failure_reusable(graph, incoming)), registry
