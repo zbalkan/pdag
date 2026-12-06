@@ -1,0 +1,86 @@
+# ADR-0002 — Native-region normalization research target
+
+Status: Proposed, 2026-12-06. This is a research target requiring qualification and owner acceptance, not a supersession of the accepted runtime contract in ADR-0001. No production changes are authorized by this proposal.
+
+## Context and evidence
+
+The objective is deterministic Grok-compatible log normalization, not replication of the liblognorm interpreter or a requirement that a PDAG win every benchmark. The qualified interpreted runtime remains the reference implementation. C00–C09 closed at [dda1e80](https://github.com/zbalkan/pdag/commit/dda1e80395a5a4a7c4742ba6ea52bf86eb36a52f); [C09 qualification](https://github.com/zbalkan/pdag/actions/runs/47635517623) and [Phase II experiments](../RESEARCH.md) establish the evidence. Research revision [88cc206](https://github.com/zbalkan/pdag/commit/88cc206b9f196d89c11cb2b6d83379b066c652cd) passed [47643890017](https://github.com/zbalkan/pdag/actions/runs/47643890017); the subsequent evidence-only revision [2054ef4](https://github.com/zbalkan/pdag/commit/2054ef49884ccf12a786ca6ae2124d775d41ec7e) passed [47644474339](https://github.com/zbalkan/pdag/actions/runs/47644474339).
+
+| Evidence | Implication |
+|---|---|
+| C09: sequential complete-expression NOOPT is faster in every equivalent measured small-corpus cohort; two ambiguity winners differ from the qualified policy | Compare outcomes, not interchangeable rule orders. The existing interpreter is not the default performance target. |
+| E03: on late rejection of an 800-character field, 802/2/1 calls and 801/1/0 events for split/fused/whole | Retain immediate continuation constraints inside native execution; do not expose unnecessary candidates. |
+| E05: even delimiter-qualified 1/2/4/8-field regions cost 61.40/34.66/22.76/16.02 us on the Windows success probe, whole 9.88 us | Larger execution regions reduce fixed per-invocation overhead independently of candidate amplification. |
+| E06: both native flag modes reproduce 81 canonical golden outcomes; full 8-rule and 5-rule corpus groups fail PCRE2 compilation | Ordered native factoring is plausible, but monolithic compilation is not general. |
+| E10: three and five compilable suffix subtrees respectively cover all accepting identities | Investigate compile-time frontier partitioning. Compile-only feasibility is not runtime qualification. |
+| E06: oversized integer before invalid suffix raises early in the graph and rejects in the native terminal control | Explicitly decide resource/error semantics; do not silently relabel equivalence. |
+| E08: compacted trie beats sequential by roughly 9–12x on 512 synthetic disjoint rules | Efficient format discrimination is useful at scale; dictionary dispatch is an essential simpler control, not yet measured. |
+| E04: literal compaction 3.69–4.40x synthetic, no compressible family chains | Compact appropriate physical paths, not a universal remedy. |
+| E09: one family case accounts for 40.35% of callbacks; duplicate potential captures disable downstream reuse | Avoid the fragmented search first; improve failure reuse only where residual need is established. |
+| E02: pinned string API scans prefixes; UTF-enabled byte probe avoids that growth | Prefer investigating byte offsets, but preserve Unicode and measure end-to-end benefit after reducing crossings. |
+| C09: priority calculation dominates startup; rank has inconsistent effects on search work | Separate required precedence from physical optimization; retain existing policy initially. |
+
+## Proposed decision
+
+Use a logical ordered prefix trie as a compilation intermediate representation (IR). Compile maximal semantically safe native regions, subject to actual compilation limits and bounded resource policy. Interpret only the remaining ordered decision frontier. Start with a single execution strategy, not an adaptive portfolio of engines. A whole native region is the degenerate one-rule or small-rulebase plan. A literal-only region may use a compact string comparison, provided it preserves the logical outcome. No new dependencies, handwritten domain-parser catalogue, regex VM, graph minimization, general reconvergence, custom PCRE2 build, private binding API, or increased limits are proposed.
+
+Separate logical motif identity, extraction metadata, and ordered alternatives from physical native invocation boundaries. Base/complex remain definition roles. Reuse the validated Grok compiler and current order keys for the first prototype. Do not recalculate ranks from fused expressions or share merely language-equivalent edges with different extraction or candidate semantics.
+
+## Logical semantics
+
+Keep the qualified contract: explicit nonempty entrypoint selection, full original-subject consumption, local candidate-first ordered DFS, children before terminal acceptance, deterministic rule identity, absent vs empty capture, typed conversion, identical repeated assignments idempotent, conflicting assignments rejected, and transactional publication of a record. Invalid rulebase, no match, invalid extraction candidate, resource exhaustion and engine error remain distinct. Preserve nullable motifs, occurrence-local captures, scoped options, native capture repetition semantics, and supported contextual assertions. The existing syntax restrictions remain; no claim of general Grok or PCRE2 equivalence.
+
+Freeze logical adjacency before physical optimization. Keep registry-wide ranks and existing eligible-class preference semantics as the initial comparison policy; changing the rank domain, tie policy, or replacing local order by global rule order is a separate semantic decision. Proven full-match inclusion is not a predictor of successful prefix continuation. A simpler precedence policy can be evaluated independently but is not assumed equivalent.
+
+## Compilation and execution
+
+1. Load and validate definitions and explicitly selected entrypoints with the existing compiler. Retain all required definition validation; separate expanded source/capture metadata from executable compiled-object lifetime. Build the ordered logical trie with the currently qualified decomposition, preserving terminal and contextual information.
+2. Emit a native region from a logical node by concatenating each outgoing edge expression with the emitted child alternatives, in frozen order. Append terminal acceptance after outgoing continuations. Terminal alternatives include full-subject end anchoring and a terminal validation callout. Retain terminal-composite anchors even if a node has outgoing edges. Lexically rename captures uniquely across the region. Use a fixed per-acceptance identifier and metadata for only the capture groups on that path; test tagged native callouts rather than scanning every region capture or rule marker. Do not introduce user-visible callout syntax.
+3. Try a root region first. If a region is too large to compile, partition deterministically at safe logical nodes: preserve ordered outgoing edges and candidate-first continuation across the boundary; recursively try child suffix regions. Reject unexpected compile errors; do not treat them as normal region-size limits. Actual compilation, not regex source length, determines feasibility. Bound preparation effort, plan size and compilation attempts. If even the smallest required safe region cannot compile, fail initialization with a diagnostic; do not silently weaken semantics or add an unrelated fallback backend. An E10 frontier is a candidate partition, not evidence that it is executable.
+4. Compact unbranched nonaccepting literal chains and fuse nonbranching compatible native fragments, including required delimiters. Preserve the edge order at competing branches and do not move assertions, capture scopes, explicit atomic/possessive constructs, or match-start-sensitive syntax across unsafe boundaries. The qualified decomposition retains an entire rule for match-start assertions such as the PCRE2 G assertion; keep that protection. Generated region groups must not change the scope or consumption of a fragment. A complete expression can remain a single region; do not split solely to expose a motif.
+5. Freeze the physical plan. Execute native regions on the original subject and carry only path-local continuation state at remaining boundaries. Preserve the prefix-candidate -> ordered downstream alternatives -> next prefix candidate ordering. A region ending in multiple acceptance alternatives validates extraction inside its terminal callout so rejection can resume native backtracking. The outer frontier continues only after ordinary region failure; do not retry an engine failure or resource exhaustion with a different backend. No per-message compilation, dynamic strategy selection or ranking.
+6. Retain Python str API initially to isolate architectural effects. Test UTF-enabled byte-oriented execution separately with strict public str-to-UTF-8 conversion, byte-consistent literal matching and offsets, Unicode/UCP, boundary/lookbehind, empty/absent captures and decoded typed values. Check UTF validation and actual subject scaling; use the supported binding interface only. Do not assume the offset microbenchmark translates directly to short corpus records.
+7. Initially use interpreted NOOPT on the same supported syntax to isolate topology and execution effects. Default optimizations and JIT require differential qualification of candidate ordering and extraction-sensitive terminal rejection. Enabling them is not required for the first region implementation. Compare against appropriate optimized complete-expression controls only on outcome-equivalent scopes. No assertion that JIT solves native pattern-size limits or restores lost continuation context.
+
+Illustrative semantics for a node v: emit ordered alternation of each E_i followed by emit(child_i), then the terminal alternative if v accepts. E_i is the validated contextual expression, not a fresh arbitrary regex. A terminal alternative succeeds only after end-of-subject and extraction validation. The ordered alternation must be explored inside the current candidate before later candidates of the incoming edge. This reasoning is a proof obligation, not a theorem for every PCRE2 feature: contextual relocation, optimization and capture lifetime must be checked.
+
+## Extraction and resource policy (requires explicit acceptance)
+
+Proposed execution semantics: defer conversion and materialization until a complete syntactic candidate reaches terminal acceptance. Retain capture spans or raw values at external region boundaries, not converted speculative records. At acceptance, convert only participating captures on that path, merge transactionally, and reject invalid types/conflicts so the native search can resume. Retain the existing conversion domains and 640-digit integer ceiling. Do not create a mutable shared capture journal or eagerly enumerate all candidates; simple path-local data is sufficient for the first prototype.
+
+This deliberately revises the timing of extraction-related resource failures: a syntactically impossible path need not raise a conversion error for a field that never reaches complete acceptance. A resource failure during conversion of a complete candidate still propagates, not ordinary rejection. Native and application budget exhaustion still propagate. This change is not yet accepted. Keep ADR-0001 and its tests unchanged for the reference runtime. Resource equality is not asserted between old and new implementations; document which observable differences are allowed, and explicitly test both contracts. If owner requires original eager resource-error ordering, terminal-only extraction is not semantically interchangeable and the design must retain checkpoints or be rejected.
+
+Use existing numeric limits as initial experimental controls, not evidence of equivalent aggregate resource envelopes. Per-native-invocation matching/depth/heap caps, aggregate application invocation/candidate caps, continuation-depth cap, compile bounds and bounded optional cache are distinct. A larger region moves work inside the native engine, so a call count cannot substitute for native work or wall time. Account separately for physical native calls, callbacks, literal operations, and maximum active continuation depth. Specify an input and plan resource contract before integration; do not raise limits just to pass the experiment. No claim that acyclicity or memoization alone ensures linear time or a total-process memory bound.
+
+## Failure reuse
+
+Do not make an expanded cache subsystem the centre of the new architecture. Native regions avoid some repeated external states; establish residual repeated-state work before adding a new cache. The existing conservative failure reuse remains in the reference. If needed, qualify a bounded invocation-local completed-failure cache on the residual frontier. For a state (node, offset), a sufficient condition under terminal validation is that actual accumulated assignments are valid/consistent and their paths do not overlap any reachable downstream capture path; context must otherwise be identical. Equal endpoints alone are insufficient. Do not cache failures caused by resource or engine exceptions, and do not bypass conversion-resource checks by declaring a failing candidate equivalent without analysis. Evaluate static sound metadata versus dynamic prefix validation, only if measured savings justify cost and complexity. Retain the existing ancestor-conflict counterexample and the E09 corpus case. No force-enabling cache eligibility.
+
+## Comparative controls and acceptance
+
+Research must compare against simple baselines, not just the previous slower interpreter.
+
+| Control | Purpose |
+|---|---|
+| Qualified interpreted PDAG (cached and, where useful, uncached) | Exact local-policy oracle, existing resource semantics and historical work |
+| Independent complete-expression oracle / sequential NOOPT | Typed extraction, eligibility and comparable ordinary outcomes |
+| Default-optimized and JIT complete expressions | Strong native baseline, qualify extraction-sensitive behavior; exclude differing results |
+| Direct discriminator dictionary lookup plus complete-expression matching | E08 grammar supports exact lookup; validate discriminator and retain complete matching, not an assumed equivalence for arbitrary formats |
+| Native-region prototype | Proposed single static execution plan |
+
+Check all 81 canonical cases, 50 family and 14 mixed cases, E09 case 49, invalid grammars, conflicting/absent/empty/nullable captures, same-endpoint alternatives, context and option scopes, multiple terminal choices, load-order permutations, Unicode, failure and recovery, concurrency before public integration. Add adversarial boundary-specific tests and independent per-rule traces. The existing 162 regression tests remain a baseline; do not weaken them to accommodate the prototype. Separate intended resource-policy changes from ordinary outcome mismatches.
+
+For performance, use equivalent exact winners/records, separate rejection and ambiguity, and separate resource outcomes and initialization responsibilities. Run 1/8/32/128/512 rule scaling with literal-disjoint and overlapping variable-width families, realistic larger grammar subsets, early and late rejection, first/middle/last successes and skewed format distributions. Report native invocations, callbacks, literal work, cache activity, peak active depth, build time, memory (distinguish Python allocation/native/process), pattern compile failures and timing samples. Pin versions; rotate modes, isolate instrumentation from timing, and use repeated controlled runs before claiming a practical advantage. Shared CI timings are diagnostic, not release thresholds.
+
+Qualification gates:
+
+| Gate | Evidence required |
+|---|---|
+| N01 | Independent baseline reproduction including direct dispatch and optimized whole controls. |
+| N02 | Root and compile-frontier native execution, exact canonical/corpus ordinary outcomes and explicit boundary counterexamples. |
+| N03 | Path-local terminal extraction and resource contract decision; correct failure propagation, recovery, bounded preparation and concurrent execution. |
+| N04 | Coarse region and literal compaction controls, measured native work reduction; no unnecessary execution subsystem. |
+| N05 | Byte offset and failure reuse investigations only when residual work justifies them; explicitly reject unhelpful variants. |
+| N06 | Realistic scale comparison and simplicity review; adopt only a design with demonstrated semantic or performance value. |
+
+If maximal safe regions do not yield a simpler and competitive execution plan, do not force a hybrid. Evaluate the simpler whole-expression normalizer plus proven format discrimination as an alternative, with explicit owner decision about changing the local precedence policy. The 81-case agreement of the existing native prototype is not a general equivalence proof; the corpus compile limits and resource counterexample remain genuine blockers. No predetermined speedup or requirement to keep the graph in production. Until acceptance, the qualified existing runtime remains unchanged.

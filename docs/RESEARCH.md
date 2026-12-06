@@ -118,3 +118,7 @@ Identical evidence on all three platforms. Cached events 14/26/38/50; cache hits
 ## Research disposition
 
 The PDAG hypothesis is conditionally supported, not universally validated: sharing can beat sequential matching for a large set of disjoint formats, while highly fragmented native continuations lose on small regex-heavy rule groups. Monolithic native compilation is promising for small canonical grammars but fails representative corpus compile limits and changes resource semantics. The most actionable next investigations are (1) sound failure-state reuse with extraction consistency and a real case-49 regression; (2) qualified coarse/native regions with delimiter-context preservation and complete-expression/dispatch controls; (3) direct discriminator lookup and larger realistic rulebases, including default-optimized/JIT whole-expression controls only on outcome-equivalent scopes; (4) byte-oriented execution with Unicode, offsets, extraction and resource qualification. Do not introduce multiple production strategies, broad regex analysis, new bindings or raised limits absent evidence. Keep C00–C09 and the existing public runtime unchanged. No production code, dependencies, limits or precedence policy changed during Phase II.
+
+## Proposed next architecture
+
+[ADR-0002 — Native-region normalization research target](adr/0002-native-region-normalization.md) records the evidence-based design hypothesis and explicit acceptance gates. It is proposed, not a change to the qualified production runtime or accepted ADR-0001.
