@@ -17,6 +17,8 @@ class SearchBudget:
     events: int = 0
     depth: int = 0
     calls: int = 0
+    failure_cache_entries: int = 0
+    failure_cache_hits: int = 0
 
     def consume_call(self) -> None:
         if self.calls >= self.max_calls:

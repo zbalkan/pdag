@@ -1,9 +1,12 @@
-"""V09 baseline: reproduce repeated exploration before implementing failure reuse.
+"""V09 failure reuse: compare qualified caching with exhaustive traversal.
 
 Work counters, not wall-clock timings, are the primary evidence. The Nagios
 definition is a corpus regression, not a format-specific optimization target.
 """
 import json
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -30,10 +33,12 @@ def observe(graph, subject):
         error = None
     return {"length": len(subject), "calls": budget.calls,
             "events": budget.events, "depth": budget.depth,
-            "outcome": outcome, "error": error, "record": record}
+            "outcome": outcome, "error": error, "record": record,
+            "cache_entries": budget.failure_cache_entries,
+            "cache_hits": budget.failure_cache_hits}
 
 
-class FailureReuseBaselineTests(unittest.TestCase):
+class FailureReuseTests(unittest.TestCase):
     def test_static_eligibility(self):
         base = {"DATA": ".*?", "EMPTY": ""}
         cases = (
@@ -98,8 +103,16 @@ class FailureReuseBaselineTests(unittest.TestCase):
                 row = observe(graph, subject)
                 self.assertEqual(row["outcome"], "no-match", row)
                 self.assertEqual(row["depth"], 0)
+                uncached = observe(replace(graph, failure_reusable=frozenset()), subject)
+                self.assertEqual(row["record"], uncached["record"])
+                self.assertEqual(uncached["outcome"], "no-match")
+                self.assertLessEqual(row["calls"], uncached["calls"])
+                self.assertLessEqual(row["events"], uncached["events"])
+                row["uncached_calls"] = uncached["calls"]
+                row["uncached_events"] = uncached["events"]
                 rows.append(row)
             self.assertLess(rows[0]["calls"], rows[-1]["calls"])
+            self.assertGreater(rows[-1]["cache_hits"], 0)
             observations.append({"motifs": count, "subjects": rows})
             valid = ";".join(["x"] * count) + ";END"
             self.assertEqual(graph.normalize(valid), {f"f{i}": "x" for i in range(count)})
@@ -121,17 +134,51 @@ class FailureReuseBaselineTests(unittest.TestCase):
             subject = "SERVICE ALERT: " + ";".join(["x"] * fields)
             self.assertIsNone(oracle.first_valid_record(subject))
             row = observe(graph, subject)
-            self.assertIn(row["outcome"], ("no-match", "resource-error"))
+            self.assertEqual(row["outcome"], "no-match", row)
+            self.assertGreater(row["cache_hits"], 0)
+            self.assertLess(row["calls"], 1029 if fields == 10 else 17429 if fields == 20 else 91704 if fields == 30 else 100000)
             self.assertEqual(row["depth"], 0)
             observations.append(row)
-        # Reproduction evidence, not a permanent requirement that the engine
-        # exhaust resources. The correction will replace this expectation.
-        self.assertEqual(observations[-1]["outcome"], "resource-error", observations)
-        self.assertEqual(observations[-1]["calls"], SearchBudget().max_calls)
+        # Keep the qualified baseline as an explicit uncached control.
+        uncached = replace(graph, failure_reusable=frozenset())
+        baseline = observe(uncached, "SERVICE ALERT: " + ";".join(["x"] * 40))
+        self.assertEqual(baseline["outcome"], "resource-error", baseline)
+        self.assertEqual(baseline["calls"], SearchBudget().max_calls)
+        self.assertEqual(baseline["cache_entries"], 0)
         valid = "SERVICE ALERT: host;service;OK;HARD;1;message"
         self.assertIsNotNone(oracle.first_valid_record(valid))
         self.assertEqual(graph.normalize(valid), oracle.first_valid_record(valid))
         print("V09_CORPUS " + json.dumps(observations, sort_keys=True), flush=True)
+
+    def test_cache_saturation_and_resource_recovery(self):
+        graph, _ = build_motif_graph({"DATA": ".*?"}, {
+            "R": "%{DATA:a};%{DATA:b};%{DATA:c};END"}, ("R",))
+        subject = ";".join(["x"] * 8)
+        uncached = observe(replace(graph, failure_reusable=frozenset()), subject)
+        with patch("normalization_graph._MAX_FAILURE_CACHE_ENTRIES", 2):
+            limited = observe(graph, subject)
+        self.assertEqual(limited["outcome"], "no-match")
+        self.assertEqual(limited["cache_entries"], 2)
+        self.assertLessEqual(limited["calls"], uncached["calls"])
+        for budget in (SearchBudget(max_calls=5), SearchBudget(max_events=5),
+                       SearchBudget(max_depth=1)):
+            with self.assertRaises(NormalizationResourceError):
+                graph.normalize_with_rule(subject, budget=budget)
+            self.assertEqual(budget.depth, 0)
+        self.assertIsNone(graph.normalize(subject))
+        self.assertEqual(graph.normalize("x;y;z;END"), {"a": "x", "b": "y", "c": "z"})
+
+    def test_concurrent_cached_and_uncached_results(self):
+        base = {"DATA": ".*?", "INT": "[0-9]+", "EMPTY": ""}
+        rules = {"A": "%{DATA:a};%{DATA:b};%{INT:n:int}",
+                 "B": "%{DATA:a};%{DATA:b};END",
+                 "C": "%{DATA:x}%{DATA:x}%{EMPTY:tail}!"}
+        graph, _ = build_motif_graph(base, rules, rules)
+        uncached = replace(graph, failure_reusable=frozenset())
+        subjects = ["x;y;1", "x;y;END", "aa!", "x;y;z;bad", ";;2", "!", ""] * 8
+        expected = [uncached.normalize_with_rule(s) for s in subjects]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            self.assertEqual(list(pool.map(graph.normalize_with_rule, subjects)), expected)
 
     def test_ancestor_conflict_counterexample(self):
         # An empty tail forces both repeated fields to consume the subject

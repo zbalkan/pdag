@@ -11,6 +11,9 @@ from typing import Protocol, runtime_checkable
 from search_budget import SearchBudget
 
 
+_MAX_FAILURE_CACHE_ENTRIES = 100_000
+
+
 Scalar = str | int | float | bool | None
 FieldPath = tuple[str, ...]
 Assignment = tuple[FieldPath, Scalar]
@@ -88,6 +91,17 @@ class NormalizationGraph:
         by the shared invocation-local budget.
         """
         budget = SearchBudget() if budget is None else budget
+        failed: set[tuple[int, int]] = set()
+        # Saturation disables further insertions, not normalization. The
+        # cache never grants additional matcher calls or candidate events.
+        cache_limit = min(_MAX_FAILURE_CACHE_ENTRIES, max(0, budget.max_calls))
+        budget.failure_cache_entries = budget.failure_cache_hits = 0
+
+        def known_failure(node_id: int, offset: int) -> bool:
+            if (node_id, offset) in failed:
+                budget.failure_cache_hits += 1
+                return True
+            return False
 
         def alternatives(node_id: int, offset: int) -> Iterator[tuple[Edge, Candidate | None]]:
             for edge in self.nodes[node_id].edges:
@@ -106,6 +120,8 @@ class NormalizationGraph:
 
         def walk(node_id: int, offset: int, assignments: tuple[Assignment, ...]
                  ) -> tuple[str, dict] | None:
+            if known_failure(node_id, offset):
+                return None
             stack = [(node_id, offset, assignments, alternatives(node_id, offset))]
             while stack:
                 node_id, offset, assignments, remaining = stack[-1]
@@ -129,9 +145,10 @@ class NormalizationGraph:
                             return result
                     else:
                         candidate = checked(candidate, offset)
-                        stack.append((edge.target, candidate.end,
-                                      assignments + candidate.assignments,
-                                      alternatives(edge.target, candidate.end)))
+                        if not known_failure(edge.target, candidate.end):
+                            stack.append((edge.target, candidate.end,
+                                          assignments + candidate.assignments,
+                                          alternatives(edge.target, candidate.end)))
                     continue
 
                 accepting = self.nodes[node_id].accepting
@@ -139,6 +156,11 @@ class NormalizationGraph:
                     record = materialize(assignments)
                     if record is not None:
                         return accepting[0], record
+                # Only normal exhaustion, including terminal rejection, is
+                # memoized. Exceptions leave this block without insertion.
+                if node_id in self.failure_reusable and len(failed) < cache_limit:
+                    failed.add((node_id, offset))
+                    budget.failure_cache_entries = len(failed)
                 stack.pop()
             return None
 
