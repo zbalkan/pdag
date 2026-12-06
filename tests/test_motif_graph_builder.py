@@ -76,6 +76,50 @@ class MotifGraphBuilderTests(unittest.TestCase):
                 for subject in subjects:
                     self.assertEqual(graph.normalize(subject), oracle.first_valid_record(subject))
 
+    def test_ignored_quote_quantifier_boundaries(self):
+        # PCRE2 ignores isolated \E and empty \Q\E. A quantifier after
+        # either still binds to the preceding atom, not the empty syntax.
+        for marker in (r"\E", r"\Q\E"):
+            for atom, captured in (("a", False), ("(?:a)", False),
+                                   ("%{A:x}", True)):
+                raw = atom + marker + "*b"
+                with self.subTest(raw=raw):
+                    base = {"A": "a"}
+                    graph, registry = build_motif_graph(base, {"R": raw}, ("R",))
+                    rule = registry.entries["R"].compiled
+                    self.assertEqual(decompose(raw, rule.source),
+                                     (Part("composite", raw),))
+                    oracle = CompleteRule(rule.source, rule.captures, jit=False)
+                    for subject, expected in (
+                        ("b", {}), ("aaab", {"x": "a"} if captured else {}),
+                        ("aaa", None), ("abx", None),
+                    ):
+                        self.assertEqual(oracle.first_valid_record(subject), expected)
+                        self.assertEqual(graph.normalize(subject), expected)
+
+    def test_extended_quantifier_fallback_and_group_context(self):
+        cases = (
+            (r"(?:a){,2}b", ("b", "ab", "aab"), ("aaab", "a")),
+            (r"(?:a){ 1, 2 }b", ("ab", "aab"), ("b", "aaab")),
+            (r"(?:a){1,2}?b", ("ab", "aab"), ("b", "aaab")),
+            (r"(?:a){1,2}+a", ("aaa",), ("a", "aa", "aaaa")),
+            (r"(?i:a)(?-i:b)c", ("Abc", "abc"), ("aBc", "abC")),
+            (r"(?:a(?i)b|c)d", ("aBd", "Cd"), ("aBD", "CD")),
+            (r"a(?<!b)(?=b)b", ("ab",), ("aa", "bb")),
+            (r"a(?!c)(?<=a)b", ("ab",), ("ac", "bb")),
+            (r"(?:[[:alpha:]()]|\Q|()\E)b", ("ab", "(b", "|()b"), ("1b",)),
+        )
+        for raw, accepted, rejected in cases:
+            with self.subTest(raw=raw):
+                graph, registry = build_motif_graph({}, {"R": raw}, ("R",))
+                rule = registry.entries["R"].compiled
+                oracle = CompleteRule(rule.source, rule.captures, jit=False)
+                for subject, expected in (
+                    *((s, {}) for s in accepted), *((s, None) for s in rejected),
+                ):
+                    self.assertEqual(oracle.first_valid_record(subject), expected)
+                    self.assertEqual(graph.normalize(subject), expected)
+
     def test_composite_terminal_identity_and_depth(self):
         base = {"A": "a"}
         rules = {"SHORT": "(?<x>a)", "LONG": "(?<x>a)b"}

@@ -143,11 +143,12 @@ def decompose(raw: str, expanded: str) -> tuple[Part, ...]:
         else:
             break
 
-        # A quantifier may follow an ignored comment or an option setting.
-        # Retain the preceding atom rather than relocating such a suffix.
+        # A quantifier may follow ignored syntax (including isolated \E
+        # and empty \Q\E) or an option setting. Retain the preceding atom
+        # rather than relocating such a suffix.
         option = _OPTION.match(raw, end)
         if (raw[end:end+1] in ("*", "+", "?", "{")
-                or raw.startswith("(?#", end)
+                or raw.startswith(("(?#", r"\E", r"\Q\E"), end)
                 or option is not None and option[1] == ")"):
             break
         if part.kind != "literal":

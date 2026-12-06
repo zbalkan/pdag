@@ -114,9 +114,9 @@ class ProductionFamilyTests(unittest.TestCase):
         # Audit all capture-bearing definitions, without treating them as
         # eligible entrypoints. This measures decomposition, not runtime coverage.
         inventory = Counter()
-        suffix_starts = Counter()
+        first_composite_starts = Counter()
         whole_composites = []
-        largest_suffixes = []
+        largest_first_composites = []
         for name in sorted(complex_):
             motif = registry.entries[name]
             path = decompose(motif.raw_source, motif.compiled.source)
@@ -131,20 +131,20 @@ class ProductionFamilyTests(unittest.TestCase):
             if counts["composite"]:
                 inventory["continuing_composites"] += sum(
                     p.kind == "composite" and not p.terminal for p in path)
-                suffix = next(p.source for p in path if p.kind == "composite")
+                first = next(p.source for p in path if p.kind == "composite")
                 # Classify the first retained syntax, not the reason a split
                 # is unsafe. The whole-rule alternation guard can retain more.
-                start = ("group" if suffix.startswith("(") else
-                         "reference" if suffix.startswith("%{") else
-                         "escape" if suffix.startswith("\\") else
-                         "class" if suffix.startswith("[") else
-                         "assertion" if suffix.startswith(("^", "$")) else "other")
-                suffix_starts[start] += 1
-                largest_suffixes.append((len(suffix), name, len(motif.raw_source)))
+                start = ("group" if first.startswith("(") else
+                         "reference" if first.startswith("%{") else
+                         "escape" if first.startswith("\\") else
+                         "class" if first.startswith("[") else
+                         "assertion" if first.startswith(("^", "$")) else "other")
+                first_composite_starts[start] += 1
+                largest_first_composites.append((len(first), name, len(motif.raw_source)))
         self.assertEqual(inventory["definitions"], len(complex_))
         self.assertGreater(inventory["with_independent_motif"], 0)
         print("C05_DECOMPOSITION_INVENTORY " + json.dumps({
-            "counts": dict(inventory), "suffix_starts": dict(suffix_starts),
+            "counts": dict(inventory), "first_composite_starts": dict(first_composite_starts),
             "whole_composites": whole_composites,
-            "largest_suffixes": sorted(largest_suffixes, reverse=True)[:10],
+            "largest_first_composites": sorted(largest_first_composites, reverse=True)[:10],
         }, sort_keys=True), flush=True)
