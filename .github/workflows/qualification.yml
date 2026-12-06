@@ -38,6 +38,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: python tests/research_procedural.py --liblognorm
       - run: python tests/pir_inventory.py
+      - run: python tests/test_pir_ir.py
       - if: runner.os == 'Linux'
         run: sudo apt-get install -y ruby default-jre-headless default-jdk-headless libjruby-joni-java libjcodings-java
       - if: runner.os == 'Linux'

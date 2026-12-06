@@ -1,0 +1,81 @@
+"""PIR07/08: narrow IR reference evaluator and lowering coverage."""
+import json
+from pathlib import Path
+import unittest
+from itertools import product
+
+from pir_inventory import load, Unsupported
+from pir_ir import Lowerer, fullmatch, candidates, Budget
+from search_budget import NormalizationResourceError
+
+
+def compile_one(source):
+    return Lowerer({"R":source}).rule("R")
+
+
+class IRTests(unittest.TestCase):
+    def test_scanner_continuations(self):
+        for source,text,expected in (
+            (r"(?<x>[0-9]+)2",b"12",(0,1)),
+            (r"(?<x>a+?)a+",b"aaa",(0,1)),
+            (r"(?<x>a+)a",b"aaa",(0,2)),
+            (r"(?<x>a|ab)c",b"abc",(0,2)),
+            (r"(?<x>a*)b",b"b",(0,0)),
+        ):
+            with self.subTest(source=source):
+                result=fullmatch(compile_one(source),text)
+                self.assertEqual(result,(((0,"x","string"),*expected),))
+
+    def test_ordered_candidates(self):
+        for source,ends in (("a+",[3,2,1]),("a+?",[1,2,3]),("a{1,2}",[2,1])):
+            self.assertEqual([end for end,_ in candidates(compile_one(source),b"aaa",0,Budget())],ends)
+        self.assertEqual(list(candidates(compile_one("a{4,5}"),b"aaa",0,Budget())),[])
+
+    def test_dialect_and_reference(self):
+        self.assertEqual(fullmatch(compile_one(r"\h{32}"),b"f"*32),())
+        self.assertIsNone(fullmatch(compile_one(r"\h{32}"),b" "*32))
+        op=Lowerer({"D":"[0-9]+","R":"%{D:[a][b]:int};%{D:z}"}).rule("R")
+        self.assertEqual(fullmatch(op,b"12;3"),(((0,"[a][b]","int"),0,2),((1,"z","string"),3,4)))
+
+    def test_reject_unsupported(self):
+        for source in ("(?m)a.b","a++","(?>a|ab)c","(?<=a)b","(?:ab)*","(?<x>a)?"):
+            with self.subTest(source=source),self.assertRaises(Unsupported):
+                compile_one(source)
+
+    def test_bounds_and_recovery(self):
+        op=compile_one("a+")
+        with self.assertRaises(NormalizationResourceError):
+            fullmatch(op,b"aaaa",Budget(2))
+        self.assertEqual(fullmatch(op,b"aaaa"),())
+        # Lazy scan must not consume the entire input before first candidate.
+        self.assertEqual(next(candidates(compile_one("a*?"),b"a"*1000,0,Budget(3))),(0,()))
+
+    def test_exhaustive_simple_language(self):
+        op=compile_one(r"[ab]{1,3}c")
+        for size in range(6):
+            for chars in product(b"abc",repeat=size):
+                text=bytes(chars)
+                expected=2<=len(text)<=4 and text[-1:]==b"c" and all(c in b"ab" for c in text[:-1])
+                self.assertEqual(fullmatch(op,text) is not None,expected)
+
+
+def coverage():
+    defs,locations=load(Path(__file__).resolve().parents[1]/"patterns")
+    supported=[]
+    deferred={}
+    for name in sorted(defs):
+        try:
+            Lowerer(defs).rule(name)
+        except Unsupported as exc:
+            deferred[name]={"reason":str(exc),"source":locations[name]}
+        else:
+            supported.append(name)
+    print("PIR_LOWERING "+json.dumps({"definitions":len(defs),"supported":supported,
+                                     "deferred":deferred},sort_keys=True),flush=True)
+
+
+if __name__=="__main__":
+    suite=unittest.defaultTestLoader.loadTestsFromTestCase(IRTests)
+    if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
+        raise SystemExit(1)
+    coverage()
