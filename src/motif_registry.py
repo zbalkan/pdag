@@ -43,7 +43,8 @@ def build_registry(
     """Compile and rank the complete supplied inventory before publishing it.
 
     Generated composite sources use the same Grok grammar and occupy distinct
-    names. They are never implicit entrypoints. Inline regex options are
+    names. Original definitions resolve only within the original namespace.
+    They are never implicit entrypoints. Inline regex options are
     retained; the binding's default flags and interpreted mode are used.
     """
     base, complex_, generated = dict(base), dict(complex_), dict(generated or {})
@@ -56,11 +57,14 @@ def build_registry(
         raise InvalidRulebaseError("Unknown or generated normalization entrypoint")
 
     definitions = base | complex_ | generated
-    compiler = GrokRuleCompiler(base, complex_ | generated)
+    original_compiler = GrokRuleCompiler(base, complex_)
+    generated_compiler = GrokRuleCompiler(base, complex_ | generated)
     compiled = {}
     sources = {}
     try:
         for name in sorted(definitions):
+            # Generated definitions must not repair invalid original references.
+            compiler = generated_compiler if name in generated else original_compiler
             rule = compiler.compile_rule(name, jit=False)
             if name in base and rule.captures or name in complex_ and not rule.captures:
                 raise ValueError(f"Incorrect capture classification for {name}")

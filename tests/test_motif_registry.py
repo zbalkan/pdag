@@ -89,6 +89,21 @@ class MotifRegistryTests(unittest.TestCase):
             build_registry({"A": "a"}, {}, ("A",), overrides={"MISSING": 1})
         self.assertEqual(build_registry({"A": "a"}, {}, ()).entrypoints, ())
 
+    def test_generated_namespace_does_not_repair_originals(self):
+        for base, complex_, selected in (
+            ({"A": "%{TAIL}"}, {}, ("A",)),
+            ({"A": "a", "UNUSED": "%{TAIL}"}, {}, ("A",)),
+            ({"A": "a"}, {"R": "%{TAIL:field}"}, ("R",)),
+            ({"A": "%{B}", "B": "%{TAIL}"}, {}, ("A",)),
+        ):
+            with self.subTest(base=base, complex_=complex_, selected=selected):
+                with self.assertRaisesRegex(InvalidRulebaseError, "Undefined Grok reference: TAIL"):
+                    build_registry(base, complex_, selected, generated={"TAIL": "a"})
+        registry = build_registry({"A": "a"}, {}, ("A",),
+                                  generated={"TAIL": "%{A:field}"})
+        self.assertEqual(registry.entries["TAIL"].compiled.captures[0].path, ("field",))
+        self.assertEqual(registry.entrypoints, ("A",))
+
     def test_load_registry_error_contract(self):
         with tempfile.TemporaryDirectory() as directory:
             file = Path(directory, "patterns")
