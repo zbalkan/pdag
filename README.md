@@ -61,7 +61,14 @@ endings. A successful empty record is printed as a success.
 
 ## Development
 
-The [roadmap](ROADMAP.md) records qualification evidence and outstanding gates.
+The [roadmap](ROADMAP.md) records the completed C00–C09 qualification and
+its evidence. Run `python tests/qualify_performance.py` from the repository
+root with `src` on the Python import path (the CI workflow sets this).
 The whole-expression and historical graph controls are retained for correctness
 and performance comparisons; the public runtime uses only the qualified motif
-graph.
+graph. The measured cohorts do not establish a general throughput advantage:
+sequential whole-expression PCRE2 was faster on every comparable cohort.
+The motif graph provides deterministic local precedence and extraction-valid
+continuations, and failure reuse substantially reduces repeated failed-state
+exploration in qualified stress workloads. Different winner policies and
+resource outcomes must not be presented as interchangeable benchmarks.
