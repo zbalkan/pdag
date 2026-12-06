@@ -34,3 +34,4 @@ jobs:
       - run: python tests/research_execution.py
       - run: python tests/compare_alternative.py
       - run: python tests/compare_next.py
+      - run: python tests/compare_ordered.py
