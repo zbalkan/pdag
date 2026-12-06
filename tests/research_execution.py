@@ -64,15 +64,10 @@ def census(graph, cases):
                 names[id(edge.matcher)] = " ".join(edge.order_key)
     visits, callbacks = Counter(), Counter()
     orig_visit = ContinuationMatcher.visit
-    orig_dispatch = ContinuationMatcher._dispatch
 
     def visit(self, *args, **kwargs):
         visits[names[id(self)]] += 1
         return orig_visit(self, *args, **kwargs)
-
-    def dispatch(self, block):
-        callbacks[names[id(self)]] += 1
-        return orig_dispatch(self, block)
 
     # _dispatch is captured at construction; existing patterns hold bound
     # methods. Patch the visit's continuation-independent callout path via
@@ -98,15 +93,18 @@ def census(graph, cases):
     matchers = {id(e.matcher): e.matcher for n in graph.nodes for e in n.edges
                 if isinstance(e.matcher, ContinuationMatcher)}
     originals = {ident: matcher._active for ident, matcher in matchers.items()}
+    baseline = [observe(graph_run(graph), subject)[0] for _, subject, _ in cases]
     totals = Counter()
     try:
         for ident, matcher in matchers.items():
             matcher._active = Active(originals[ident], names[ident])
         with patch.object(ContinuationMatcher, "visit", visit):
-            for _, subject, golden in cases:
+            for (_, subject, golden), expected in zip(cases, baseline, strict=True):
                 outcome, work = observe(graph_run(graph), subject)
-                if golden is not None and outcome != key(golden):
+                if outcome != expected or (golden is not None and outcome != key(golden)):
                     raise AssertionError(("census changed result", subject))
+                if work["resource_errors"]:
+                    raise AssertionError("Census requires ordinarily completed searches")
                 totals.update(work)
     finally:
         for ident, matcher in matchers.items():
@@ -181,10 +179,13 @@ def delimiter():
     whole, _ = sequential([compiled])
     fused_builder = GraphBuilder()
     node = fused_builder.add_node()
-    end = fused_builder.add_node(rule="R")
     fused_builder.add_edge(0, Edge(node, 1, ("fused",),
         ContinuationMatcher(r"(?<x>[a]+)\t", (Capture("x", ("x",)),))))
-    fused_builder.add_edge(node, Edge(end, 1, ("literal", "END"), literal_matcher("END")))
+    for char in "END":
+        target = fused_builder.add_node()
+        fused_builder.add_edge(node, Edge(target, 1, ("literal", char), literal_matcher(char)))
+        node = target
+    fused_builder.mark_accepting(node, "R")
     runs = {"split": graph_run(graph), "fused": graph_run(fused_builder.freeze()), "whole": whole}
     rows = []
     for n in (8, 80, 800):
@@ -354,7 +355,7 @@ def native_tree(base, complex_, graph, flags):
 
     pattern = pcre2.compile(source, flags=flags, jit=False, callout=callback)
 
-    def run(subject):
+    def run(subject, *, serialize=True):
         nonlocal result, error, events
         result = error = None
         events = 0
@@ -363,16 +364,18 @@ def native_tree(base, complex_, graph, flags):
         except pcre2.LibraryError as exc:
             if error is not None:
                 if isinstance(error, NormalizationResourceError):
-                    return (str(error), record_key(None)), events
+                    return (str(error), record_key(None) if serialize else None), events
                 raise error
             if exc.code in (-47, -53, -63):
-                return ("native resource error " + str(exc.code), record_key(None)), events
+                return ("native resource error " + str(exc.code), record_key(None) if serialize else None), events
             raise
+        if isinstance(error, NormalizationResourceError):
+            return (str(error), record_key(None) if serialize else None), events
         if error is not None:
             raise error
         if (matched is None) != (result is None):
             raise AssertionError("inconsistent native acceptance")
-        return key(result), events
+        return (key(result) if serialize else (None, result)), events
     return run, {"source_chars": len(source), "capture_fields": len(fields), "markers": len(markers)}
 
 
@@ -401,8 +404,8 @@ def compare_native(base, complex_, graph, cases, label, check_golden=False):
                "terminal_callbacks": total_events}
         if not differences and all(target[0] is None for _, _, target in expected):
             row["timings"] = timings({
-                "graph": lambda: [graph.normalize(s) for _, s, _ in expected],
-                "native_tree": lambda: [run(s) for _, s, _ in expected],
+                "graph": lambda: [graph.normalize_with_rule(s) for _, s, _ in expected],
+                "native_tree": lambda: [run(s, serialize=False) for _, s, _ in expected],
             }, count=5)
         rows[mode] = row
     return rows
@@ -431,6 +434,141 @@ def stress():
             raise AssertionError("unexpected native stress match")
         row["native_tree_default"] = {"error": actual[0], "terminal_callbacks": events}
         rows.append(row)
+    return rows
+
+
+def granularity():
+    """E05: hold grammar, fields and delimiter constraints fixed.
+
+    Only region width changes; every regex region ends after a tab. No
+    cache, branching or precedence changes. The final literal is the same
+    in every graph; the whole-expression control includes it natively.
+    """
+    base = {"FIELD": "[a]+"}
+    rules = {"R": "".join(r"%{FIELD:f" + str(i) + r"}\t" for i in range(8)) + "END"}
+    whole, _ = sequential(compile_selected(base, rules, rules))
+    runs = {"whole": whole}
+    for width in (1, 2, 4, 8):
+        builder = GraphBuilder()
+        node = 0
+        for start in range(0, 8, width):
+            captures = tuple(Capture(f"g{i}", (f"f{i}",)) for i in range(start, start + width))
+            source = "".join(f"(?<{c.group}>[a]+)" + r"\t" for c in captures)
+            target = builder.add_node()
+            builder.add_edge(node, Edge(target, 1, ("region", str(start)),
+                                        ContinuationMatcher(source, captures)))
+            node = target
+        end = builder.add_node(rule="R")
+        builder.add_edge(node, Edge(end, 1, ("literal", "END"), literal_matcher("END")))
+        runs[str(width)] = graph_run(builder.freeze())
+    rows = []
+    for length in (4, 32, 256):
+        field = "a" * length
+        for tail in ("END", "BAD"):
+            subject = (field + "\t") * 8 + tail
+            expected = ("R", {f"f{i}": field for i in range(8)}) if tail == "END" else None
+            work = {}
+            for mode, run in runs.items():
+                actual, counts = observe(run, subject)
+                if actual != key(expected):
+                    raise AssertionError(("granularity", mode, length, tail, actual))
+                work[mode] = counts
+            rows.append({"field_length": length, "tail": tail, "work": work,
+                         "timings": timings({m: lambda run=run: run(subject, SearchBudget())
+                                             for m, run in runs.items()}, count=20)})
+    return rows
+
+
+def scaling():
+    """E08: fixed length, disjoint format IDs, controlled shared prefix.
+
+    Build a test trie directly: only literal siblings compete, so there is
+    no registry proof or ranking ambiguity. Not a measurement of production
+    registry initialization. Cache disabled in both trie variants. The
+    sequential control uses identical NOOPT continuation matchers.
+    """
+    rows = []
+    base = {"INT": "[0-9]+"}
+    for count in (1, 8, 32, 128, 512):
+        for common in (0, 12, 24):
+            rules = {f"R{i:04d}": "p" * common + f"{i:04d}" + "p" * (24-common) + " %{INT:n:int}"
+                     for i in range(count)}
+            prefixes = {}
+            builder = GraphBuilder()
+            matcher = ContinuationMatcher(r"(?<n>[0-9]+)", (Capture("n", ("n",), "int"),))
+            start = perf_counter_ns()
+            for rule, raw in rules.items():
+                node = 0
+                for char in raw.removesuffix("%{INT:n:int}"):
+                    k = node, char
+                    if k not in prefixes:
+                        target = builder.add_node()
+                        prefixes[k] = target
+                        builder.add_edge(node, Edge(target, 2, ("literal", char), literal_matcher(char)))
+                    node = prefixes[k]
+                target = builder.add_node(rule=rule)
+                builder.add_edge(node, Edge(target, 1, ("motif", "%{INT:n:int}"), matcher))
+            graph = builder.freeze()
+            compact = compact_literals(graph)
+            graph_ms = (perf_counter_ns() - start) / 1e6
+            start = perf_counter_ns()
+            whole, _ = sequential(compile_selected(base, rules, rules))
+            whole_ms = (perf_counter_ns() - start) / 1e6
+            runs = {"whole": whole, "trie": graph_run(graph), "compact": graph_run(compact)}
+            cases = [(raw.replace("%{INT:n:int}", "42"), (rule, {"n": 42}))
+                     for i, (rule, raw) in enumerate(rules.items()) if i in {0, count//2, count-1}]
+            cases += [("not a format", None),
+                      (next(iter(rules.values())).replace("%{INT:n:int}", "bad"), None)]
+            work = {}
+            for mode, run in runs.items():
+                counts = Counter()
+                for subject, expected in cases:
+                    actual, observed = observe(run, subject)
+                    if actual != key(expected):
+                        raise AssertionError(("scaling", count, common, mode, actual))
+                    counts.update(observed)
+                work[mode] = dict(counts)
+            # Distinct successful and rejected batches: no arbitrary mixing
+            # of first-rule and last-rule matches into a single throughput.
+            measurement = {}
+            for cohort, selected in (
+                ("success", [s for s, e in cases if e is not None]),
+                ("reject", [s for s, e in cases if e is None]),
+            ):
+                measurement[cohort] = timings({
+                    mode: lambda run=run: [run(subject, SearchBudget()) for subject in selected]
+                    for mode, run in runs.items()}, count=5)
+                for values in measurement[cohort].values():
+                    values["median_us_per_subject"] = values["median_us"] / len(selected)
+            # Native compilation adds a fourth implementation only where
+            # compilation succeeds. Keep large-expression failure explicit.
+            start = perf_counter_ns()
+            try:
+                native, native_size = native_tree(base, rules, graph, pcre2.NOOPT)
+            except pcre2.PatternError as exc:
+                native_row = {"compile_error": str(exc)}
+            else:
+                native_ms = (perf_counter_ns() - start) / 1e6
+                diffs = []
+                for subject, expected in cases:
+                    actual, _ = native(subject)
+                    if actual != key(expected):
+                        diffs.append({"subject": subject, "expected": key(expected), "actual": actual})
+                native_row = {**native_size, "compile_ms": native_ms, "differences": diffs}
+                if not diffs:
+                    for cohort, selected in (
+                        ("success", [s for s, e in cases if e is not None]),
+                        ("reject", [s for s, e in cases if e is None]),
+                    ):
+                        values = timings({"native": lambda: [native(s, serialize=False) for s in selected]},
+                                         count=5)["native"]
+                        values["median_us_per_subject"] = values["median_us"] / len(selected)
+                        measurement[cohort]["native_unpaired"] = values
+            rows.append({"rules": count, "common_literal_chars": common,
+                         "nodes": [len(graph.nodes), len(compact.nodes)],
+                         "graph_and_compaction_ms": graph_ms, "whole_compile_ms": whole_ms,
+                         "work": work, "timings": measurement, "native": native_row,
+                         "success_cases": len(cases)-2, "reject_cases": 2})
     return rows
 
 
@@ -474,7 +612,9 @@ def main():
     graph, _ = build_motif_graph(base, rules, rules)
     report("E06_RESOURCE", compare_native(base, rules, graph,
            [("oversized_late_rejection", "1" * 641 + "!BAD", None)], "resource"))
+    report("E05_GRANULARITY", granularity())
     report("E07_STRESS", stress())
+    report("E08_SCALING", scaling())
 
 
 if __name__ == "__main__":
