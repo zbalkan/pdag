@@ -14,6 +14,17 @@ def compile_one(source):
 
 
 class IRTests(unittest.TestCase):
+    def test_single_character_progress(self):
+        for source in ('a', '[ab]', r'\d', '.', r'\x61'):
+            with self.subTest(source=source):
+                subject = b'1' if source == r'\d' else b'a'
+                op = compile_one(source)
+                self.assertEqual(list(candidates(op,subject,0,Budget())),[(1,())])
+                self.assertEqual(list(candidates(op,b'!'+subject,1,Budget())),[(2,())])
+                self.assertEqual(list(candidates(op,subject,1,Budget())),[])
+                self.assertEqual(fullmatch(op,subject),())
+                self.assertIsNone(fullmatch(op,subject+subject))
+
     def test_scanner_continuations(self):
         for source,text,expected in (
             (r"(?<x>[0-9]+)2",b"12",(0,1)),

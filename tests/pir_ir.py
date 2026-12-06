@@ -6,7 +6,6 @@ are lowered; compound repetition, assertions and commitment are rejected.
 Raw capture occurrences are distinct from project field merge semantics.
 """
 from dataclasses import dataclass
-from itertools import product
 
 from pir_inventory import Parser, Unsupported
 from search_budget import NormalizationResourceError
@@ -152,7 +151,7 @@ def candidates(op,text,start,budget):
         if start<len(text):
             budget.tick()
             if text[start] in op.value:
-                yield start,()
+                yield start+1,()
     elif op.kind=="scan":
         mask,lo,hi,lazy=op.value
         end=start
