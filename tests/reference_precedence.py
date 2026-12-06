@@ -7,11 +7,16 @@ ordinal). A terminal sentinel follows every outgoing edge. The least trace
 is therefore the first successful candidate-first DFS path; identical
 traces use canonical rule identity. Resource equivalence is not asserted.
 """
+from itertools import combinations
+import re
+
 import pcre2
 
 from grok_rule_compiler import GrokRuleCompiler
 from motif_graph_builder import decompose
 from reference_normalizer import CompleteRule
+from priority import union_inclusions
+from regular_relations import compile_regular, compare_regular
 
 
 def _merge(left, right):
@@ -121,3 +126,90 @@ def make_rule_trace(base, complex_, registry, name):
 def trace_winner(traces):
     """Select the minimum valid trace without observing the production graph."""
     return min(traces, key=lambda name: (traces[name][0], name))
+
+
+def reference_ranks(registry, overrides=None):
+    """Independently order all proven constraints, including generated sources.
+
+    Share the qualified language-proof primitives, not PriorityIndex's
+    equivalence-class construction, representative comparisons or heap.
+    Compare every pair; union proven equivalences, then select eligible
+    classes directly. UNKNOWN contributes no strict constraint.
+    """
+    sources = {name: m.semantic_source for name, m in registry.entries.items()}
+    raw = {name: m.raw_source for name, m in registry.entries.items()}
+    names = sorted(sources)
+    automata = {name: compile_regular(sources[name]) for name in names}
+    overrides = overrides or {}
+
+    def fallback(source):
+        matched = re.fullmatch(r"((?:\(\?:)*)\.\*\??(\)*)", source)
+        return matched is not None and len(matched[1]) == 3 * len(matched[2])
+
+    parent = {name: name for name in names}
+
+    def representative(name):
+        while parent[name] != name:
+            name = parent[name]
+        return name
+
+    strict = set()
+    for left, right in combinations(names, 2):
+        relation = ("EQUIVALENT" if sources[left] == sources[right] or
+                    (fallback(sources[left]) and fallback(sources[right])) else
+                    compare_regular(automata[left], automata[right]))
+        if relation == "EQUIVALENT":
+            first, second = sorted((representative(left), representative(right)))
+            parent[second] = first
+        elif relation == "STRICT_SUBSET":
+            strict.add((left, right))
+        elif relation == "STRICT_SUPERSET":
+            strict.add((right, left))
+
+    classes = {}
+    for name in names:
+        classes.setdefault(representative(name), []).append(name)
+    incoming = {name: set() for name in classes}
+    for child, superset in strict:
+        first, second = representative(child), representative(superset)
+        if first == second:
+            raise AssertionError("Strict inclusion inside an equivalence class")
+        incoming[second].add(first)
+
+    def depends_on(name, target):
+        pending = list(incoming[name])
+        visited = set()
+        while pending:
+            current = pending.pop()
+            if current == target:
+                return True
+            if current not in visited:
+                visited.add(current)
+                pending.extend(incoming[current])
+        return False
+
+    for child, union in sorted(union_inclusions(sources, raw)):
+        if (union, child) in strict:
+            raise AssertionError("Structural union contradicts strict proof")
+        first, second = representative(child), representative(union)
+        if first != second and not depends_on(first, second):
+            incoming[second].add(first)
+
+    policy = {}
+    for name, members in classes.items():
+        values = {overrides[member] for member in members if member in overrides}
+        if len(values) > 1:
+            raise AssertionError("Conflicting reference overrides")
+        policy[name] = (-next(iter(values), 0), fallback(sources[name]), name)
+
+    remaining = set(classes)
+    ranks = {}
+    while remaining:
+        eligible = [name for name in remaining if not incoming[name] & remaining]
+        if not eligible:
+            raise AssertionError("Cycle in reference precedence constraints")
+        chosen = min(eligible, key=policy.__getitem__)
+        ranks.update({member: len(remaining) for member in classes[chosen]})
+        remaining.remove(chosen)
+    return ranks, {"definitions": len(names), "classes": len(classes),
+                   "strict_pairs": len(strict), "class_constraints": sum(map(len, incoming.values()))}

@@ -6,7 +6,7 @@ from grok_rule_compiler import GrokRuleCompiler
 from motif_graph_builder import Part, build_motif_graph, decompose
 from test_canonical_grammar import DATA, independent_rule, record_key
 from reference_normalizer import CompleteRule
-from reference_precedence import make_rule_trace, trace_winner
+from reference_precedence import make_rule_trace, reference_ranks, trace_winner
 from priority import Relation, compare
 from search_budget import DEFAULT_MAX_DEPTH, NormalizationResourceError, SearchBudget
 
@@ -270,6 +270,8 @@ class MotifGraphBuilderTests(unittest.TestCase):
             names = tuple(group["rules"])
             preferences = group.get("priority_preferences")
             graph, registry = build_motif_graph(base, complex_, names, overrides=preferences)
+            ranks, _ = reference_ranks(registry, preferences)
+            self.assertEqual({name: motif.rank for name, motif in registry.entries.items()}, ranks)
             reverse, _ = build_motif_graph(dict(reversed(tuple(base.items()))),
                                            dict(reversed(tuple(complex_.items()))),
                                            reversed(names), overrides=preferences)

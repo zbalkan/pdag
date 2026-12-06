@@ -11,7 +11,7 @@ from dataclasses import replace
 
 from motif_graph_builder import build_motif_graph, decompose
 from reference_normalizer import CompleteRule
-from reference_precedence import make_rule_trace, trace_winner
+from reference_precedence import make_rule_trace, reference_ranks, trace_winner
 from rule_loader import RuleLoader
 from test_zeek_family import ENTRYPOINTS
 from test_zeek_motif_pilot import ROOT, fixtures, record_key
@@ -23,6 +23,9 @@ class ProductionFamilyTests(unittest.TestCase):
         base, complex_ = loader.load()
         self.assertFalse(loader.errors, loader.errors)
         graph, registry = build_motif_graph(base, complex_, ENTRYPOINTS)
+        ranks, evidence = reference_ranks(registry)
+        self.assertEqual({name: motif.rank for name, motif in registry.entries.items()}, ranks)
+        print("C06_RANK_CERTIFICATE " + json.dumps(evidence, sort_keys=True), flush=True)
         self.assertEqual(registry.entrypoints, ENTRYPOINTS)
         self.assertEqual({name for node in graph.nodes for name in node.accepting},
                          set(ENTRYPOINTS))
