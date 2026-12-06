@@ -83,7 +83,9 @@ def dataset(label, base, complex_, names, cases, *, overrides=None,
         observations = {}
         for mode, run in all_modes.items():
             value, error, counts = observed(run, subject)
+            depth = max(work[mode]["peak_depth"], counts.pop("peak_depth"))
             work[mode].update(counts)
+            work[mode]["peak_depth"] = depth
             key = record_key(value)
             observations[mode] = (key, error)
             expected = local if mode == "graph" else canonical if mode == "whole_noopt" else target
@@ -210,7 +212,9 @@ def scaling():
             differences[mode] = []
             for subject, expected in cases:
                 actual, error, w = observed(run, subject)
+                depth = max(counts["peak_depth"], w.pop("peak_depth"))
                 counts.update(w)
+                counts["peak_depth"] = depth
                 if error or record_key(actual) != record_key(expected):
                     differences[mode].append({"subject": subject, "expected": expected,
                                               "actual": actual, "error": error})

@@ -100,6 +100,8 @@ class NativeRegions:
         while name in base or name in complex_:
             name += "_"
         plans = {}
+        split_nodes = set()
+        fused_frontiers = set()
         attempts = 0
         size_failures = []
         compile_source_chars = 0
@@ -117,7 +119,7 @@ class NativeRegions:
                 fragments[key] = source, rule.captures
             return fragments[key]
 
-        def make(node, *, frontier=False, only=None, terminal_only=False):
+        def make(node, *, frontier=False, fuse=False, only=None, terminal_only=False):
             nonlocal attempts, compile_source_chars
             endpoints = []
             serial = 0
@@ -148,7 +150,7 @@ class NativeRegions:
                     edges = () if terminal_only else (only,)
                 for edge in edges:
                     source, captured = edge_source(edge, fields)
-                    if frontier:
+                    if frontier and (not fuse or edge.target not in split_nodes):
                         options.append(source + tag(None, edge.target, captured))
                     else:
                         options.append(source + emit(edge.target, captured, False))
@@ -175,9 +177,24 @@ class NativeRegions:
                 if exc.code not in _SIZE_ERRORS:
                     raise
                 size_failures.append((node, exc.code, "suffix"))
-            # Preserve candidate-first search: execute the next ordered
-            # branch candidate and its child continuation before requesting
-            # another candidate. A single frontier expression is preferred.
+            # Determine the compilable suffix frontier first. Fuse contiguous
+            # failed ancestors into one prefix expression, retaining candidate
+            # order and all internal terminal alternatives. The boundary
+            # callback now reaches a compiled suffix, not every failed node.
+            split_nodes.add(node)
+            for edge in graph.nodes[node].edges:
+                prepare(edge.target)
+            if any(edge.target in split_nodes for edge in graph.nodes[node].edges):
+                try:
+                    plans[node] = (make(node, frontier=True, fuse=True),)
+                    fused_frontiers.add(node)
+                    return
+                except pcre2.PatternError as exc:
+                    if exc.code not in _SIZE_ERRORS:
+                        raise
+                    size_failures.append((node, exc.code, "fused_frontier"))
+            # A large fused prefix may still exceed the native size limit.
+            # Retain the ordered one-level frontier in that case.
             try:
                 plans[node] = (make(node, frontier=True),)
             except pcre2.PatternError as exc:
@@ -188,15 +205,27 @@ class NativeRegions:
                 if graph.nodes[node].accepting:
                     regions.append(make(node, frontier=True, terminal_only=True))
                 plans[node] = tuple(regions)
-            for edge in graph.nodes[node].edges:
-                prepare(edge.target)
 
         prepare(0)
+        # Discard intermediate compiled plans that are unreachable after
+        # prefix fusion. Keep actual retained plan inventory separate from
+        # attempted compilation work.
+        reachable = set()
+        pending = [0]
+        while pending:
+            node = pending.pop()
+            if node in reachable:
+                continue
+            reachable.add(node)
+            pending.extend(e.target for region in plans[node] for e in region.endpoints
+                           if e.target is not None)
+        plans = {node: plans[node] for node in sorted(reachable)}
         self.plans = MappingProxyType(plans)
         self.metadata = {
             "logical_nodes": len(graph.nodes), "plan_nodes": len(plans),
             "regions": sum(map(len, plans.values())), "compile_attempts": attempts,
             "size_failures": size_failures,
+            "fused_frontiers": sorted(fused_frontiers & reachable),
             "retained_source_chars": sum(r.source_chars for rs in plans.values() for r in rs),
             "terminal_endpoints": sum(e.rule is not None for rs in plans.values() for r in rs for e in r.endpoints),
             "frontier_endpoints": sum(e.target is not None for rs in plans.values() for r in rs for e in r.endpoints),
