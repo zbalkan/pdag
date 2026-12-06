@@ -39,7 +39,10 @@ jobs:
         run: python tests/research_procedural.py --liblognorm
       - run: python tests/pir_inventory.py
       - run: python tests/test_pir_ir.py
+      - run: python tests/pir_opportunities.py
       - if: runner.os == 'Linux'
         run: sudo apt-get install -y ruby default-jre-headless default-jdk-headless libjruby-joni-java libjcodings-java
       - if: runner.os == 'Linux'
         run: dpkg-query -W ruby libjruby-joni-java libjcodings-java && python tests/pir_dialect_oracle.py --joni-classpath '/usr/share/java/*'
+      - if: runner.os == 'Linux'
+        run: python tests/pir_ir_differential.py --joni-classpath '/usr/share/java/*'
