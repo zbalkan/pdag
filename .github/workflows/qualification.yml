@@ -32,3 +32,4 @@ jobs:
         run: python tests/qualify_composite_priority.py
       - run: python tests/qualify_performance.py
       - run: python tests/research_execution.py
+      - run: python tests/compare_alternative.py
