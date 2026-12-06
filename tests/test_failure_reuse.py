@@ -4,6 +4,8 @@ Work counters, not wall-clock timings, are the primary evidence. The Nagios
 definition is a corpus regression, not a format-specific optimization target.
 """
 import json
+import sys
+import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from unittest.mock import patch
@@ -179,6 +181,36 @@ class FailureReuseTests(unittest.TestCase):
         expected = [uncached.normalize_with_rule(s) for s in subjects]
         with ThreadPoolExecutor(max_workers=4) as pool:
             self.assertEqual(list(pool.map(graph.normalize_with_rule, subjects)), expected)
+
+    def test_cache_memory_profile(self):
+        # Measure Python allocations during traversal, not graph construction.
+        # This is not a native heap or process RSS measurement.
+        graph, _ = build_motif_graph({"DATA": ".*?"}, {
+            "R": "%{DATA:a};%{DATA:b};%{DATA:c};%{DATA:d};END"}, ("R",))
+        subject = ";".join(["x"] * 16)
+        observations = {}
+        for label, variant in (
+            ("uncached", replace(graph, failure_reusable=frozenset())),
+            ("cached", graph),
+        ):
+            tracemalloc.start()
+            try:
+                row = observe(variant, subject)
+                _, peak = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+            self.assertEqual(row["outcome"], "no-match", row)
+            observations[label] = {**row, "python_peak_bytes": peak}
+        self.assertGreater(observations["cached"]["cache_hits"], 0)
+        self.assertLess(observations["cached"]["calls"], observations["uncached"]["calls"])
+        # Independent storage sizing at the configured cap. Include the set
+        # and tuple objects; integer referents may be shared and are excluded.
+        entries = {(i // 1000, i % 1000) for i in range(100_000)}
+        observations["capacity_sample"] = {
+            "entries": len(entries),
+            "set_and_tuple_bytes": sys.getsizeof(entries) + sum(map(sys.getsizeof, entries)),
+        }
+        print("V09_MEMORY " + json.dumps(observations, sort_keys=True), flush=True)
 
     def test_ancestor_conflict_counterexample(self):
         # An empty tail forces both repeated fields to consume the subject

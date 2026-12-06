@@ -1,5 +1,6 @@
 """C05 initial motif decomposition and shared construction qualification."""
 import unittest
+from dataclasses import replace
 
 from grok_rule_compiler import GrokRuleCompiler
 from motif_graph_builder import Part, build_motif_graph, decompose
@@ -140,6 +141,9 @@ class MotifGraphBuilderTests(unittest.TestCase):
                                            reversed(names))
             single = {name: build_motif_graph(base, complex_, (name,))[0] for name in names}
             oracle = {name: independent_rule(definitions, name) for name in names}
+            uncached = replace(graph, failure_reusable=frozenset())
+            uncached_single = {name: replace(g, failure_reusable=frozenset())
+                               for name, g in single.items()}
             def topology(g):
                 return [(n.accepting, [(e.target, e.priority, e.order_key) for e in n.edges])
                         for n in g.nodes]
@@ -152,7 +156,11 @@ class MotifGraphBuilderTests(unittest.TestCase):
                     for name, g in single.items():
                         target = (name, expected[name]) if name in expected else None
                         self.assertEqual(record_key(g.normalize_with_rule(subject)), record_key(target))
+                        self.assertEqual(record_key(uncached_single[name].normalize_with_rule(subject)),
+                                         record_key(target))
                     actual = graph.normalize_with_rule(subject)
+                    self.assertEqual(record_key(actual),
+                                     record_key(uncached.normalize_with_rule(subject)))
                     self.assertEqual(record_key(actual), record_key(reverse.normalize_with_rule(subject)))
                     if group["id"] in ("T04_SPECIFICITY", "T05_OVERLAP") and len(expected) > 1:
                         # C06 owns final registry precedence qualification.

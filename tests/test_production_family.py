@@ -7,6 +7,7 @@ family winners are diagnostic until C06 establishes the final policy.
 from collections import Counter
 import json
 import unittest
+from dataclasses import replace
 
 from motif_graph_builder import build_motif_graph, decompose
 from reference_normalizer import CompleteRule
@@ -34,6 +35,9 @@ class ProductionFamilyTests(unittest.TestCase):
         self.assertEqual(topology(graph), topology(reverse))
         single = {name: build_motif_graph(base, complex_, (name,))[0]
                   for name in ENTRYPOINTS}
+        uncached = replace(graph, failure_reusable=frozenset())
+        uncached_single = {name: replace(g, failure_reusable=frozenset())
+                           for name, g in single.items()}
         independent_nodes = 1 + sum(len(g.nodes)-1 for g in single.values())
         self.assertLess(len(graph.nodes), independent_nodes)
         oracle = {name: CompleteRule(registry.entries[name].compiled.source,
@@ -82,7 +86,11 @@ class ProductionFamilyTests(unittest.TestCase):
                     target = (name, expected[name]) if name in expected else None
                     self.assertEqual(record_key(g.normalize_with_rule(subject)),
                                      record_key(target), name)
+                    self.assertEqual(record_key(uncached_single[name].normalize_with_rule(subject)),
+                                     record_key(target), name)
                 actual = graph.normalize_with_rule(subject)
+                self.assertEqual(record_key(actual),
+                                 record_key(uncached.normalize_with_rule(subject)))
                 self.assertEqual(record_key(actual),
                                  record_key(reverse.normalize_with_rule(subject)))
                 if expected:
