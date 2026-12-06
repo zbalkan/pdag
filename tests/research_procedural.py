@@ -189,7 +189,7 @@ def scale():
 def differential():
     # Use released Ubuntu liblognorm, not the pinned source build. Record
     # version and exact outcomes; only compare common string-field scope.
-    version = subprocess.run(["lognormalizer","-V"], capture_output=True, text=True, check=True)
+    version = subprocess.check_output(["dpkg-query", "-W", "-f=${Package} ${Version}\n", "liblognorm-utils", "liblognorm5"], text=True).strip()
     lines = ["version=2"]
     for path in basic_rules().values():
         parts = []
@@ -220,7 +220,7 @@ def differential():
         expected = result[1] if result is not None else None
         rows.append({"subject":subject.decode("ascii"), "liblognorm":actual, "procedural":expected,
                      "equal":actual == expected})
-    emit("LIBLOGNORM", {"version":version.stdout.strip() or version.stderr.strip(), "rows":rows})
+    emit("LIBLOGNORM", {"version":version, "rows":rows})
     if not all(row["equal"] for row in rows):
         raise AssertionError("Procedural differential mismatch")
 
