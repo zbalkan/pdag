@@ -300,3 +300,44 @@ No latency gate. This is deliberately a deterministic-primitive
 representation control, not full Grok graph compilation or REG04
 closure. Repeat with actual Grok IR components after integration;
 CSR and grouped execution remain optional. Qualification pending.
+
+## REG04 physical-layout results and REG05 candidate graph pilot
+
+[Run 47785082427](https://github.com/zbalkan/pdag/actions/runs/47785082427)
+passed all three platforms, 184 discovery tests per OS and the 54,693-case
+Logstash differential. All four layouts preserve exact Phase I results and
+work counters. At 1024 high-reuse rules, 7283 edges refer to 24 unique
+descriptors; retained incremental traced allocations (bytes) are owned
+1299880, direct 894688, indexed 894920, dictionary 895944 on every OS.
+At 1024 low-reuse rules (1139 edges, 1035 descriptors), owned 169432 vs
+direct 221508 bytes. Small canonical graph owned 4976 vs direct 6040.
+Thus interning is useful with reuse but not universally smaller; these
+measurements exclude the prebuilt input graph and shared payload objects.
+Linux 1024 high-reuse latency medians (us) owned 8.33, direct 8.23,
+indexed 8.38, dictionary 8.51; Windows 17.47/13.36/14.31/15.14;
+macOS 10.85/17.98/11.18/11.33. No consistent latency superiority.
+Use direct immutable object references and build-time dictionary interning
+as the initial research representation, on simplicity grounds; repeat
+with integrated Grok IR before final adoption. No runtime dictionary,
+CSR, packed arrays or result cache required.
+
+REG05 pilot (tests/pir_candidate_graph.py): explicit motif paths referencing
+immutable IR operations, prefix sharing by exact object identity and
+explicit priority, frozen ordered adjacency and accepting identities.
+Provisional local order is ascending supplied priority then canonical
+rule-name insertion order; not a new inferred specificity policy.
+Single-rule controls decompose only the outer sequence; capture and choice
+composites retain their internal candidate ordering. Explicit DFS frames
+resume the existing IR candidate generators after failed continuations;
+component prefix matches can be enumerated without committing. A single
+invocation-local budget charges edge entry, IR work and terminal yields;
+counts are not identical to the independent IR or production budget.
+Raw capture occurrences only, no typed materialization, conflict policy,
+automatic decomposition, literal compaction, arbitrary graph-component
+calls or full source-language coverage. Preserve terminal acceptance after
+outgoing candidates. Tests include independent paths, distinct identities,
+shared descriptor/capture bindings, edge-major vs candidate-major witness,
+same-endpoint alternative captures, partial terminals, empty matches,
+budget recovery, exhaustive candidate stream and the generated single-rule
+matrix. Qualification pending; REG05 not closed. REG06 contextual
+specialization and REG07 automatic compilation remain separate.
