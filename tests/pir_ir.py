@@ -80,7 +80,7 @@ def minimum_width(op):
         return 1
     if op.kind=="scan":
         return op.value[1]
-    if op.kind=="assert":
+    if op.kind in ("assert","look"):
         return 0
     if op.kind=="sequence":
         return sum(minimum_width(c) for c in op.children)
@@ -91,6 +91,27 @@ def minimum_width(op):
     if op.kind=="repeat":
         return op.value[0]*minimum_width(op.children[0])
     raise Unsupported("unknown minimum width")
+
+
+def fixed_consuming_width(op):
+    """Conservative fixed-width lookbehind fragment; no nested assertions."""
+    if op.kind=="set":
+        return 1
+    if op.kind=="scan":
+        _,lo,hi,_=op.value
+        return lo if lo==hi else None
+    if op.kind in ("sequence","choice"):
+        widths=[fixed_consuming_width(c) for c in op.children]
+        if any(w is None for w in widths):
+            return None
+        if op.kind=="sequence":
+            return sum(widths)
+        return widths[0] if widths and all(w==widths[0] for w in widths) else None
+    if op.kind=="repeat":
+        lo,hi,_=op.value
+        width=fixed_consuming_width(op.children[0])
+        return lo*width if lo==hi and width is not None else None
+    return None
 
 
 def has_capture(op):
@@ -175,6 +196,16 @@ class Lowerer:
             if node.value not in ("^","$",r"\A",r"\z",r"\Z",r"\b",r"\B"):
                 raise Unsupported("unsupported assertion: "+node.value)
             return self.make("assert",node.value)
+        if kind in ("lookahead","negative_lookahead","lookbehind","negative_lookbehind"):
+            child=self.lower(node.children[0],multiline)
+            if has_capture(child):
+                raise Unsupported("capture-bearing lookaround")
+            width=None
+            if kind.endswith("lookbehind"):
+                width=fixed_consuming_width(child)
+                if width is None:
+                    raise Unsupported("non-fixed-width lookbehind")
+            return self.make("look",(kind.startswith("negative_"),width),(child,))
         if kind=="atomic":
             return self.make("commit",children=(self.lower(node.children[0],multiline),))
         if kind in ("repeat_greedy","repeat_lazy","repeat_possessive"):
@@ -296,6 +327,17 @@ def candidates(op,text,start,budget):
                 yield pos,()
     elif op.kind=="assert":
         if assertion(op.value,text,start):
+            yield start,()
+    elif op.kind=="look":
+        negative,width=op.value
+        offset=start if width is None else start-width
+        found=False
+        if offset>=0:
+            for end,_ in candidates(op.children[0],text,offset,budget):
+                if width is None or end==start:
+                    found=True
+                    break
+        if found!=negative:
             yield start,()
     elif op.kind=="commit":
         first=next(candidates(op.children[0],text,start,budget),None)

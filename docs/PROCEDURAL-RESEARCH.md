@@ -477,3 +477,25 @@ base variants and cache hits in the integrated benchmark. This
 eliminates repeated lowering of eligible definitions, not the logical
 expansion limit or all work of capture-bearing components. Qualification
 pending.
+
+## PIR07 context extension driven by representative family blockers
+
+CI #112 macOS completed successfully with 200 discovery tests and
+integrated qualification. Before context extension, lowering reached
+206/362 (131/171 base, 75/191 complex); 1888 synthetic comparisons,
+771 accepts, no reported differences. Canonical fixture groups pass
+within supported scope (one lookbehind rule and two Unicode subjects
+remain excluded). All eight Zeek/Bro entrypoints are blocked by
+negative lookbehind, so no real-family cases were executed. This is
+a measured coverage blocker, not a passed family gate.
+
+Add capture-free lookahead and conservative fixed-width capture-free
+lookbehind (original subject, current offset; no nested contextual
+assertions in the lookbehind width proof). Positive/negative outcomes
+are zero-width. Reject variable-width and capture-bearing lookaround
+rather than invent capture or dialect semantics. Extend native
+differential matrices and explicit tests. Broad corpus and family
+harnesses now account for resource-exhausted cases separately; they
+are not rejections or equivalent qualified outputs. Canonical and
+generated supported-fragment strict controls still fail on unexpected
+exhaustion. No increase to the work budget. Qualification pending.

@@ -32,7 +32,11 @@ def matrix():
                     "(?>a|ab)c","a++a","(?:a|ab)++c",
                     r"\A(?<x>\w+)\b\z",r"(?<x>a)\B",
                     r"(?<x>a)$\n^b",r"(?<x>a)\Z\n",r"(?<x>a)\n^",
-                    r"\B",r"^$"))
+                    r"\B",r"^$",
+                    "a(?<=a)(?<x>b)", "a(?<!a)b","(?<!a)b","(?<=a)b",
+                    "ab(?<=ab)c","ab(?<!ab)c","(?=ab)a.",
+                    "(?!ab)a.","a(?=b)b","a(?!b)b",
+                    "a(?<=a|b)b","a(?<!a|b)b"))
     subjects=tuple(bytes(chars) for n in range(4)
                    for chars in product(b"ab1 ",repeat=n))
     subjects+= (b"\n",b"\t",b"\r",b"\v",b"\f",b"\0",b"F",b"z",b"_",

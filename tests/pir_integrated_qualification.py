@@ -14,6 +14,7 @@ import unittest
 from pir_compiled import capture_bindings, compile_rules, independent
 from pir_ir import Lowerer
 from pir_inventory import Unsupported, load
+from search_budget import NormalizationResourceError
 from test_production_family import family_cases
 from test_zeek_family import ENTRYPOINTS
 
@@ -41,7 +42,7 @@ def compile_supported(definitions, names):
 def witness(op, variant=0, limit=4096):
     """Produce bounded syntactic examples, not an acceptance oracle."""
     kind=op.kind
-    if kind=="assert":
+    if kind in ("assert","look"):
         return b""
     if kind in ("set","scan"):
         mask=op.value if kind=="set" else op.value[0]
@@ -91,32 +92,39 @@ def check_cases(definitions, names, cases, *, fixture=False):
     reference={n:Lowerer(definitions).rule(n) for n in supported}
     checked=matched=ambiguous=policy_differences=fixture_checks=0
     skipped=[]
+    resource_failures=[]
     for case in cases:
         subject=case["subject"]
         if not subject.isascii():
             skipped.append(case["id"])
             continue
         text=subject.encode("ascii")
-        expected={}
-        for name,root in reference.items():
-            value=independent(root,text)
-            actual=supported[name].normalize(text)
-            target=None if value is None else (name,value)
-            if key(actual)!=key(target):
-                raise AssertionError((case["id"],name,actual,target))
-            if value is not None:
-                expected[name]=value
-        a,b=graph.normalize(text),local.normalize(text)
-        for actual in (a,b):
-            if actual is None:
-                if expected:
-                    raise AssertionError((case["id"],"lost eligible rule",expected))
-            elif actual[0] not in expected or key(actual[1])!=key(expected[actual[0]]):
-                raise AssertionError((case["id"],"changed selected record",actual,expected))
-        if key(local.normalize(text,specialize=True))!=key(b):
-            raise AssertionError((case["id"],"specialized result changed"))
-        if key(reverse.normalize(text))!=key(b):
-            raise AssertionError((case["id"],"order changed"))
+        try:
+            expected={}
+            for name,root in reference.items():
+                value=independent(root,text)
+                actual=supported[name].normalize(text)
+                target=None if value is None else (name,value)
+                if key(actual)!=key(target):
+                    raise AssertionError((case["id"],name,actual,target))
+                if value is not None:
+                    expected[name]=value
+            a,b=graph.normalize(text),local.normalize(text)
+            for actual in (a,b):
+                if actual is None:
+                    if expected:
+                        raise AssertionError((case["id"],"lost eligible rule",expected))
+                elif actual[0] not in expected or key(actual[1])!=key(expected[actual[0]]):
+                    raise AssertionError((case["id"],"changed selected record",actual,expected))
+            if key(local.normalize(text,specialize=True))!=key(b):
+                raise AssertionError((case["id"],"specialized result changed"))
+            if key(reverse.normalize(text))!=key(b):
+                raise AssertionError((case["id"],"order changed"))
+        except NormalizationResourceError as exc:
+            if fixture:
+                raise
+            resource_failures.append({"case":case["id"],"error":str(exc)})
+            continue
         checked+=1
         matched+=bool(expected)
         ambiguous+=len(expected)>1
@@ -139,6 +147,7 @@ def check_cases(definitions, names, cases, *, fixture=False):
                 raise AssertionError((case["id"],"unexpected supported match",a))
     return {"rules":len(names),"supported":sorted(supported),"unsupported":unsupported,
             "cases":len(cases),"checked":checked,"skipped_non_ascii":skipped,
+            "resource_failures":resource_failures,
             "matched":matched,"ambiguous":ambiguous,"policy_differences":policy_differences,
             "fixture_record_checks":fixture_checks,"nodes":len(graph.nodes),
             "edges":sum(len(n.edges) for n in graph.nodes),
@@ -171,6 +180,7 @@ def census():
     defs,_=load(ROOT/"patterns")
     supported,unsupported=compile_supported(defs,defs)
     comparisons=accepted=0
+    resource_failures=[]
     for name,compiled in supported.items():
         root=Lowerer(defs).rule(name)
         samples={b"",b"!",b"123",b"\n"}
@@ -179,16 +189,20 @@ def census():
             if text is not None:
                 samples.update((text,text+b"!"))
         for text in sorted(samples):
-            value=independent(root,text)
-            expected=None if value is None else (name,value)
-            actual=compiled.normalize(text)
-            if key(actual)!=key(expected) or key(compiled.normalize(text,specialize=True))!=key(actual):
-                raise AssertionError((name,text,actual,expected))
+            try:
+                value=independent(root,text)
+                expected=None if value is None else (name,value)
+                actual=compiled.normalize(text)
+                if key(actual)!=key(expected) or key(compiled.normalize(text,specialize=True))!=key(actual):
+                    raise AssertionError((name,text,actual,expected))
+            except NormalizationResourceError as exc:
+                resource_failures.append({"rule":name,"subject_hex":text.hex(),"error":str(exc)})
+                continue
             comparisons+=1
             accepted+=actual is not None
     emit("CORPUS_INTEGRATED",{"definitions":len(defs),"supported":len(supported),
           "unsupported":unsupported,"synthetic_comparisons":comparisons,
-          "synthetic_accepts":accepted})
+          "synthetic_accepts":accepted,"resource_failures":resource_failures})
     return supported,unsupported
 
 

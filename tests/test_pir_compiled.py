@@ -70,7 +70,7 @@ class CompiledTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compile_rules({"R":"a"},rules)
         with self.assertRaises(Unsupported):
-            compile_rules({"R":"(?<=a)b"},["R"])
+            compile_rules({"R":"(?<=a+)b"},["R"])
         graph=compile_rules({"R":"(?<x>a+)"},["R"])
         with self.assertRaises(NormalizationResourceError):
             graph.normalize(b"aaa",budget=Budget(1))

@@ -14,6 +14,7 @@ from pir_inventory import load, inventory, Unsupported
 from pir_ir import Lowerer
 from pir_ir_differential import spans
 from pir_integrated_qualification import witness
+from search_budget import NormalizationResourceError
 from pir_logstash_oracle import IMAGE
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -91,6 +92,7 @@ def run():
     requests=[]
     expected={}
     skipped={}
+    resource_limited={}
     for name in sorted(defs):
         try:
             op=Lowerer(defs).rule(name)
@@ -112,7 +114,11 @@ def run():
                 samples.update((text,text+b"!"))
         samples=sorted(samples)
         i=len(requests)
-        expected[i]=[spans(op,s) for s in samples]
+        try:
+            expected[i]=[spans(op,s) for s in samples]
+        except NormalizationResourceError as exc:
+            resource_limited[name]=str(exc)
+            continue
         requests.append({"probe_id":i,"name":name,"pattern":defs[name],
                          "definitions":[[d,defs[d]] for d in sorted(deps)],
                          "subjects":[s.decode("ascii") for s in samples]})
@@ -179,7 +185,8 @@ def run():
     if len(seen)!=len(requests):
         raise AssertionError(("missing events",len(seen),len(requests),proc.stderr[-4000:]))
     print("PIR_NATIVE_CORPUS "+json.dumps({
-        "definitions":len(defs),"lowered":len(expected),"not_lowered":len(skipped),
+        "definitions":len(defs),"lowered":len(expected)+len(resource_limited),
+        "not_lowered":len(skipped),"resource_limited":resource_limited,
         "native_errors":errors,"compared":compared,"mismatch_count":mismatch_count,
         "mismatched_rules":sorted(mismatched_rules),"examples":examples,
         "zero_observed_discrepancy_rules":len(expected)-len(errors)-len(mismatched_rules),

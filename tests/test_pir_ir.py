@@ -49,7 +49,7 @@ class IRTests(unittest.TestCase):
         self.assertEqual(fullmatch(op,b"12;3"),(((0,"[a][b]","int"),0,2),((1,"z","string"),3,4)))
 
     def test_reject_unsupported(self):
-        for source in ("(?i)a.b","(?x:a b)","a(?-m)b|c.d","(?<=a)b","(?:a?)*","(?<x>a)+","a{2}?","a{1,2}+"):
+        for source in ("(?i)a.b","(?x:a b)","a(?-m)b|c.d","(?<=a+)b","(?=(?<x>a))a","(?:a?)*","(?<x>a)+","a{2}?","a{1,2}+"):
             with self.subTest(source=source),self.assertRaises(Unsupported):
                 compile_one(source)
 
@@ -88,6 +88,14 @@ class IRTests(unittest.TestCase):
             (r"a\B",b"a",None),
             ("(?>a|ab)c",b"abc",None),
             ("a++a",b"aaa",None),
+            ("a(?<=a)(?<x>b)",b"ab",(((0,"x","string"),1,2),)),
+            ("a(?<!b)b",b"ab",()),
+            ("a(?<!a)b",b"ab",None),
+            ("(?<!a)b",b"b",()),
+            ("(?<=a)b",b"b",None),
+            ("(?=ab)a.",b"ab",()),
+            ("(?!ab)a.",b"ac",()),
+            ("(?!ab)a.",b"ab",None),
             ("(?:ab)*?c",b"ababc",()),
         ):
             with self.subTest(source=source,text=text):
