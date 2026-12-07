@@ -341,3 +341,42 @@ same-endpoint alternative captures, partial terminals, empty matches,
 budget recovery, exhaustive candidate stream and the generated single-rule
 matrix. Qualification pending; REG05 not closed. REG06 contextual
 specialization and REG07 automatic compilation remain separate.
+
+## REG05 qualification and REG06–08 integrated prototype
+
+Run [47829286618](https://github.com/zbalkan/pdag/actions/runs/47829286618)
+passed all three platforms, 191 discovery tests per OS and 54,693
+Logstash raw-span comparisons with zero discrepancies. REG05 graph
+continuations pass the explicit-path scope.
+
+REG06 adds an opt-in occurrence-local single-endpoint specialization
+for greedy scans followed only by mandatory disjoint one-character
+predicates. The successor must be nonterminal. Keep the shared
+descriptor, graph topology and outgoing order unchanged; never
+specialize a shared edge when any continuation overlaps or is unknown.
+The optimization skips futile endpoints and thus can change resource
+exhaustion timing; default is disabled. Compare successful records and
+ordinary rejection under adequate budgets, report work separately.
+
+REG07 adds tests/pir_compiled.py, compiling explicit reachable
+entrypoints with one interning pool, rule-local capture slots, conservative
+outer-sequence decomposition, immutable graph and terminal typed
+materialization. It reuses existing project field-path and conversion
+helpers (these import PCRE2 but do not execute PCRE2 regex matching in
+the prototype). Conversion is deferred to terminal candidates; existing
+production conversion/resource timing is not established equivalent.
+No unsupported-feature fallback or production replacement.
+
+REG08 adds an optional local order certificate: strict character-set
+inclusion at identical consumption bounds, with a nonempty strict
+witness; other relations remain unknown. Topologically order siblings
+and apply explicit preference then canonical insertion order among
+eligible edges. Compare with the existing default order, preserve
+determinism under entrypoint permutation. This is a limited experimental
+policy, not a replacement for accepted global ranking.
+
+Unit tests exercise shared branches, scanner specialization,
+resource recovery, typed conversion, conflicts, continuation, local
+precedence and an independently expanded single-rule control.
+Qualification pending. Full grammar, representative corpus integration
+and comprehensive comparative qualification remain open.

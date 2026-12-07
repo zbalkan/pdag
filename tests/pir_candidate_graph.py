@@ -21,7 +21,7 @@ class Node:
     accepting: tuple
 
 
-def compile_paths(paths):
+def compile_paths(paths, *, order=None):
     """Build a trie from explicit (priority, immutable Op) occurrences.
 
     Only share prefixes with identical descriptor identity and priority.
@@ -44,21 +44,23 @@ def compile_paths(paths):
                 terminals.append([])
             node = step.target
         terminals[node].append(name)
-    return tuple(Node(tuple(edge for _, edge in sorted(outgoing.items(),
-                      key=lambda pair: pair[0][0])), tuple(accepting))
-                 for outgoing, accepting in zip(edges, terminals))
+    return tuple(Node(tuple(edge for _, edge in (order(tuple(outgoing.items())) if order
+                      else sorted(outgoing.items(), key=lambda pair: pair[0][0]))),
+                      tuple(accepting)) for outgoing, accepting in zip(edges, terminals))
 
 
-def steps(node, text, offset, budget):
+def steps(nodes, node_id, text, offset, budget, single_endpoint):
     # Edge-major: exhaust the current edge only after exploring each
     # candidate's entire continuation. Never group by candidate endpoint.
-    for edge in node.edges:
+    for index, edge in enumerate(nodes[node_id].edges):
         budget.tick()
         for end, raw in candidates(edge.motif, text, offset, budget):
             yield edge.target, end, raw
+            if (node_id, index) in single_endpoint:
+                break
 
 
-def matches(nodes, text, start=0, *, full=True, budget=None):
+def matches(nodes, text, start=0, *, full=True, budget=None, single_endpoint=frozenset()):
     """Yield ordered (rule, end, raw captures) without committing to a prefix.
 
     One invocation-local work budget. All live cursors and captures belong
@@ -69,14 +71,14 @@ def matches(nodes, text, start=0, *, full=True, budget=None):
     if not 0 <= start <= len(text):
         raise ValueError("Invalid offset")
     budget = Budget() if budget is None else budget
-    stack = [(0, start, (), iter(steps(nodes[0], text, start, budget)))]
+    stack = [(0, start, (), iter(steps(nodes, 0, text, start, budget, single_endpoint)))]
     while stack:
         node, offset, raw, remaining = stack[-1]
         step = next(remaining, None)
         if step is not None:
             target, end, inner = step
             stack.append((target, end, raw + inner,
-                          iter(steps(nodes[target], text, end, budget))))
+                          iter(steps(nodes, target, text, end, budget, single_endpoint))))
             continue
         if not full or offset == len(text):
             for name in nodes[node].accepting:
