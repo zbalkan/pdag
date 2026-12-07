@@ -265,3 +265,38 @@ The isolated IR now defaults to Logstash dot-all semantics and resolves supporte
 ## REG03 initial structural interning pilot
 
 `tests/pir_registry.py` introduces a separate InterningLowerer while preserving the expanded evaluator. A build-time dictionary interns exact immediate semantic keys (kind, immutable value and canonical child IDs); strong references prevent object-ID reuse. It caches parsed definitions but retains occurrence traversal, capture allocation and existing depth/size checks. This is object sharing within one root compilation, not a global compiled component cache, graph integration, runtime result cache, or proof of lower compilation work. Unreachable intermediate descriptors may remain in the construction pool; report reachable and total pool counts separately. Unit regressions cover shared predicates and distinct greedy/lazy/scoped variants, occurrence-local extraction and repeated complex references, diamond sharing, cycle/unsupported rejection and the same generated ASCII matrix against the expanded evaluator. Inventory reports logical operations and unique retained descriptors by role; do not infer bytes or speed from object counts. Qualification pending, dependent on REG02 correctness. REG04 physical-layout/memory experiments and executable graph compilation remain outstanding.
+
+## REG02/03 qualification checkpoint and REG04 control
+
+Runs [47781564595](https://github.com/zbalkan/pdag/actions/runs/47781564595)
+and [47781822886](https://github.com/zbalkan/pdag/actions/runs/47781822886)
+passed Linux, Windows and macOS. Ubuntu discovery counts 175 and 181.
+Both runs matched 52,100 standalone Joni and 54,693 actual jls-grok
+raw-span comparisons (531 patterns, 103 subjects, zero discrepancies);
+verified installed jls-grok 0.11.5 and JRuby 10.0.5.0. This qualifies the
+tested fragment including m/-m, not the full lexical grammar or Unicode.
+Coverage remains 145/362 (87/171 base, 58/191 complex). REG03 reachable
+operation objects, summed per independently lowered definition: 4640
+expanded vs 2560 interned (44.8% reduction), base 2019 vs 1076, complex
+2621 vs 1484; total construction-pool entries 2685, including 125
+unreachable intermediate objects. No cross-entrypoint sharing claim,
+and object counts are not measured memory or throughput.
+
+REG04 initial physical-layout control: tests/test_pir_layout.py compares
+owned descriptor copies, direct shared object references, dense tuple
+indices and read-only dictionary lookups using the identical compact
+Phase I procedural graph. The descriptor contains kind and argument;
+binding and target stay on the edge. All variants use the same endpoint
+and materialization functions, ordered DFS and work accounting. Compare
+exact rule identity, records, rejection and Work counters against
+ProceduralPDAG, including independent paths, terminal retention, distinct
+bindings, failed extraction and budget recovery. Benchmarks use basic
+liblognorm-compatible fixtures and synthetic 8/128/1024-rule repeated
+motif and literal cohorts. Measure incremental retained/peak traced
+Python allocations after input graph construction, not total process RSS
+or unique payload bytes; separately measure untraced layout construction
+and traversal on prebuilt layouts, seven rotated rounds with samples.
+No latency gate. This is deliberately a deterministic-primitive
+representation control, not full Grok graph compilation or REG04
+closure. Repeat with actual Grok IR components after integration;
+CSR and grouped execution remain optional. Qualification pending.
