@@ -5,7 +5,9 @@ import subprocess
 import tempfile
 
 from pir_ir import Lowerer
-from pir_ir_differential import matrix, spans
+from pir_ir_differential import matrix, spans, capture_count
+from pir_compiled import compile_rules
+from pir_candidate_graph import fullmatch as graph_match
 from pir_logstash_oracle import IMAGE
 
 DEFINITIONS={"PIR_D":".","PIR_RESET":"(?-m).","PIR_NEST":"%{PIR_D}"}
@@ -70,6 +72,16 @@ def run():
     for i,source in enumerate(sources):
         op=Lowerer({**DEFINITIONS,"R":source}).rule("R")
         expected[i]=[spans(op,s) for s in subjects]
+        compiled=compile_rules({**DEFINITIONS,"R":source},("R",))
+        for s,e in zip(subjects,expected[i]):
+            result=graph_match(compiled.nodes,s)
+            actual=None
+            if result is not None:
+                actual=[0,len(s)]+[-1,-1]*capture_count(op)
+                for (serial,_,_),start,end in result[1]:
+                    actual[2+2*serial:4+2*serial]=[start,end]
+            if actual!=e:
+                raise AssertionError(("integrated raw spans",source,s,actual,e))
         requests.append({"probe_id":i,"pattern":source,
                          "subjects":[s.decode("ascii") for s in subjects]})
     with tempfile.TemporaryDirectory() as tmp:

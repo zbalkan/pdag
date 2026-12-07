@@ -42,6 +42,7 @@ jobs:
       - run: python tests/pir_opportunities.py
       - run: python tests/test_pir_registry.py
       - run: python tests/test_pir_layout.py
+      - run: python tests/pir_integrated_qualification.py
       - if: runner.os == 'Linux'
         run: sudo apt-get install -y ruby default-jre-headless default-jdk-headless libjruby-joni-java libjcodings-java
       - if: runner.os == 'Linux'

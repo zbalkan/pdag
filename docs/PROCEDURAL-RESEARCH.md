@@ -398,3 +398,26 @@ These are narrowly scoped semantic extensions rather than a general
 regex VM. Existing historical structural blocker estimates are not
 updated executable coverage; the lowering census is authoritative.
 Qualification pending.
+
+## REG09 integrated qualification harness
+
+Add tests/pir_integrated_qualification.py: exact typed per-rule comparison
+against independently expanded IR; canonical thesis-derived fixture
+eligibility and expected selected-rule records within supported ASCII
+scope; full fixture groups and unsupported rules explicitly counted.
+The fixture's production ranking is not assumed to be the new local
+policy. Require unique eligible winners and report policy differences;
+preserve load-order determinism and specialization equivalence.
+Reuse the existing Zeek/Bro family fixture, explicitly reporting
+unsupported entrypoints and unexecuted non-ASCII cases. Generate
+bounded synthetic witnesses for each lowerable bundled definition;
+do not infer corpus recall or Logstash equivalence from synthetic IR
+comparisons. Compare graph and sequential prebuilt IR on selector-
+disjoint synthetic log formats, record memory and build cost separately,
+no throughput gate. The simple independent control computes capture
+bindings per invocation; do not use its timing as an optimized
+whole-rule or native PCRE2 benchmark. Also compare integrated graph
+raw spans to the independent IR in the actual Logstash matrix before
+running the pinned oracle. All new evidence pending CI. This is the
+first end-to-end bounded qualification, not closure of full REG09,
+PIR13–16, or production adoption.
