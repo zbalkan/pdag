@@ -43,8 +43,8 @@ class InterningLowerer(Lowerer):
             self._trees[name] = super().tree(name)
         return self._trees[name]
 
-    def lower(self, node, multiline):
-        return self.pool.intern(super().lower(node, multiline))
+    def make(self, kind, value=None, children=()):
+        return self.pool.intern(super().make(kind,value,children))
 
 
 def structure(root):

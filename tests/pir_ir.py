@@ -105,6 +105,9 @@ class Lowerer:
         self.active = []
         self.remaining = 100_000
 
+    def make(self, kind, value=None, children=()):
+        return Op(kind,value,children)
+
     def tree(self, name):
         return Parser(self.definitions[name]).parse()
 
@@ -124,7 +127,7 @@ class Lowerer:
     def capture(self, field, conversion, child_factory):
         group = self.serial
         self.serial += 1
-        return Op("capture",(group,field,conversion),(child_factory(),))
+        return self.make("capture",(group,field,conversion),(child_factory(),))
 
     @staticmethod
     def resolve_options(value):
@@ -149,14 +152,14 @@ class Lowerer:
                     multiline=self.resolve_options(child.value)
                 else:
                     children.append(self.lower(child,multiline))
-            return Op(kind,children=tuple(children))
+            return self.make(kind,children=tuple(children))
         if kind=="choice":
             # Unscoped option changes at an alternation boundary can change
             # how Ruby parses the remainder of the group. Defer those cases
             # rather than assuming options are branch-local.
             if any(c.kind=="options" for branch in node.children for c in branch.children):
                 raise Unsupported("unscoped options in alternatives")
-            return Op(kind,children=tuple(self.lower(c,multiline) for c in node.children))
+            return self.make(kind,children=tuple(self.lower(c,multiline) for c in node.children))
         if kind=="scoped_options":
             return self.lower(node.children[0],self.resolve_options(node.value))
         if kind in ("group","unnamed_capture"):
@@ -171,9 +174,9 @@ class Lowerer:
         if kind=="assertion":
             if node.value not in ("^","$",r"\A",r"\z",r"\Z",r"\b",r"\B"):
                 raise Unsupported("unsupported assertion: "+node.value)
-            return Op("assert",node.value)
+            return self.make("assert",node.value)
         if kind=="atomic":
-            return Op("commit",children=(self.lower(node.children[0],multiline),))
+            return self.make("commit",children=(self.lower(node.children[0],multiline),))
         if kind in ("repeat_greedy","repeat_lazy","repeat_possessive"):
             q=node.value
             # Ruby treats certain suffixes after braces as nested
@@ -193,17 +196,17 @@ class Lowerer:
                 raise Unsupported("repetition bounds")
             lazy=kind=="repeat_lazy"
             if child.kind=="set":
-                result=Op("scan",(child.value,lo,hi,lazy))
+                result=self.make("scan",(child.value,lo,hi,lazy))
             else:
                 if hi!=0 and hi!=1 and (minimum_width(child)==0 or has_capture(child)):
                     raise Unsupported("nullable or capture-bearing compound repetition")
-                result=Op("repeat",(lo,hi,lazy),(child,))
-            return Op("commit",children=(result,)) if kind=="repeat_possessive" else result
+                result=self.make("repeat",(lo,hi,lazy),(child,))
+            return self.make("commit",children=(result,)) if kind=="repeat_possessive" else result
         if kind in ("character_class","literal","escaped_literal","character_property",
                     "control_escape","hex_escape","dot"):
-            return Op("set",character(node,multiline))
+            return self.make("set",character(node,multiline))
         if kind=="comment":
-            return Op("sequence")
+            return self.make("sequence")
         raise Unsupported("unsupported semantics: "+kind)
 
 

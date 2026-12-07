@@ -11,7 +11,7 @@ from time import perf_counter_ns
 import tracemalloc
 import unittest
 
-from pir_compiled import compile_rules, independent
+from pir_compiled import capture_bindings, compile_rules, independent
 from pir_ir import Lowerer
 from pir_inventory import Unsupported, load
 from test_production_family import family_cases
@@ -205,16 +205,14 @@ def benchmark():
                        for s in ("42;alice;7","42;alice;bad"))+(b"event 9999 1;bob;2",)
         start=perf_counter_ns()
         refs={name:Lowerer(defs).rule(name) for name in names}
-        # Precompute field bindings outside runtime? independent() currently
-        # validates them per call, so label this as the simple IR control,
-        # not a fully optimized independent runtime.
+        ref_bindings={name:capture_bindings(root) for name,root in refs.items()}
         reference_build=(perf_counter_ns()-start)/1000
         start=perf_counter_ns()
         graph=compile_rules(defs,names)
         graph_build=(perf_counter_ns()-start)/1000
         def sequential(text):
             for name,root in refs.items():
-                value=independent(root,text)
+                value=independent(root,text,ref_bindings[name])
                 if value is not None:
                     return name,value
             return None

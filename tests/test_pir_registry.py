@@ -61,6 +61,16 @@ class SharedDescriptorTests(unittest.TestCase):
         self.assertEqual(fullmatch(shared,b"abcab"),(
             ((0,"x","string"),0,2),((1,"x","string"),3,5)))
 
+    def test_commit_wrapper_interns_generated_child(self):
+        lowerer=InterningLowerer({"R":"a++a++"})
+        root=lowerer.rule("R")
+        self.assertIs(root.children[0],root.children[1])
+        commit=root.children[0]
+        self.assertEqual(commit.kind,"commit")
+        self.assertEqual(commit.children[0].kind,"scan")
+        self.assertTrue(any(op is commit.children[0] for op in lowerer.pool.freeze()))
+        self.assertIsNone(fullmatch(root,b"aaa"))
+
     def test_reject_invalid_reference(self):
         for defs in ({"R":"%{R}"},{"R":"%{MISSING}"},{"R":"(?i)a"}):
             with self.subTest(defs=defs), self.assertRaises(Unsupported):

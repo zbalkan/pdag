@@ -176,8 +176,9 @@ def compile_rules(definitions, entrypoints, *, preferences=None, local=False):
                     order.constraints if order else 0)
 
 
-def independent(root, text):
-    bindings = capture_bindings(root)
+def independent(root, text, bindings=None):
+    if bindings is None:
+        bindings = capture_bindings(root)
     budget = Budget()
     for end, raw in candidates(root, text, 0, budget):
         if end == len(text):

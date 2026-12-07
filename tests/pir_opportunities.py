@@ -77,7 +77,7 @@ def run():
             opportunities.append({"features":chosen,"candidate_definitions":covered,
                                   "increment":covered-base})
     print("PIR_OPPORTUNITIES "+json.dumps({"definitions":len(defs),
-          "structural_base":base,"blockers":dict(Counter(x for b in all_blockers.values() for x in b)),
+          "model":"legacy_narrow_fragment","structural_base":base,"blockers":dict(Counter(x for b in all_blockers.values() for x in b)),
           "single":sorted((o for o in opportunities if len(o["features"])==1),
                           key=lambda o:-o["increment"]),
           "top_pairs":sorted((o for o in opportunities if len(o["features"])==2),

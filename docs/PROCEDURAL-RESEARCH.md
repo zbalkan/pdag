@@ -421,3 +421,15 @@ raw spans to the independent IR in the actual Logstash matrix before
 running the pinned oracle. All new evidence pending CI. This is the
 first end-to-end bounded qualification, not closure of full REG09,
 PIR13–16, or production adoption.
+
+Run 47897932829 (CI #110) failed on all three platforms during the
+expanded matrix. New possessive lowering constructed a scan/repeat
+descriptor inside a commit wrapper without passing the child through
+the interning pool, causing KeyError in the canonical child-ID key.
+Correct the construction boundary with one Lowerer.make factory
+overridden by InterningLowerer; every constructed operation, including
+compiler-generated intermediate children, now goes through the pool.
+Add a direct shared-commit/child regression and retain the failing
+matrix cases. Do not waive this gate. Also precompute independent
+benchmark capture bindings, as with the graph, and label the old
+structural opportunities report as a legacy-fragment estimate.
