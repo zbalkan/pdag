@@ -499,3 +499,33 @@ harnesses now account for resource-exhausted cases separately; they
 are not rejections or equivalent qualified outputs. Canonical and
 generated supported-fragment strict controls still fail on unexpected
 exhaustion. No increase to the work budget. Qualification pending.
+
+
+## REG09 independent family differential and dependency audit
+
+CI #113 (47898933881) and #114 (47899202342) passed all three platforms.
+The Linux #114 job ran 202 discovery tests and the pinned jls-grok 0.11.5 /
+JRuby 10.0.5.0 audit compared 1888 synthetic subjects across 206 lowered
+definitions, with zero observed mismatches or native compile errors.
+All 156 unlowered definitions remain outside that result. The eight family
+entrypoints were still blocked by negative lookbehind in #114. The
+subsequent lookaround revision 5c519f2 is separately queued in #115.
+
+Extend the existing integrated harness with an independent, per-rule
+PCRE2 whole-expression extraction-valid oracle on the 50 family fixtures.
+Report unsupported entrypoints, non-ASCII exclusions, procedural resource
+failures, exact typed-record differences and per-rule comparison counts.
+Do not compare selected winners across different precedence policies or
+treat zero comparisons as qualified. Keep the existing independent-IR
+control. This is diagnostic evidence, not a new strict compatibility gate;
+review any differences before deciding the target semantics.
+
+Emit a dependency-aware blocker report from the current executable census:
+first reported diagnostics, unsupported structural dependency frontier,
+transitive affected unsupported definitions and affected family entrypoints.
+Rank by family reach then total affected definitions. A frontier dependency
+is not necessarily the sole cause; effective options, extraction and other
+unvisited constructs may expose additional blockers. Do not equate
+structural reach with guaranteed additional coverage. Add a synthetic
+frontier regression. No production changes, new dependencies, grammar
+extensions or budget increases. Qualification pending.

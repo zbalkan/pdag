@@ -13,7 +13,10 @@ import unittest
 
 from pir_compiled import capture_bindings, compile_rules, independent
 from pir_ir import Lowerer
-from pir_inventory import Unsupported, load
+from pir_inventory import Unsupported, inventory, load
+from grok_rule_compiler import GrokRuleCompiler
+from reference_normalizer import CompleteRule
+from rule_loader import RuleLoader
 from search_budget import NormalizationResourceError
 from test_production_family import family_cases
 from test_zeek_family import ENTRYPOINTS
@@ -167,12 +170,91 @@ def canonical():
     return results
 
 
+def dependency_blockers(rows, unsupported, entrypoints):
+    """Rank observed blockers by structural reach, not causal sufficiency."""
+    blocked = set(unsupported)
+    closures = {}
+    for name in sorted(rows):
+        reached = set()
+        pending = list(rows[name]["references"])
+        while pending:
+            dep = pending.pop()
+            if dep in reached:
+                continue
+            reached.add(dep)
+            pending.extend(rows[dep]["references"])
+        closures[name] = reached
+    frontier = {name for name in blocked if not (closures[name] & blocked)}
+    candidates = []
+    for name in sorted(frontier):
+        affected = sorted(n for n in blocked if n == name or name in closures[n])
+        families = sorted(n for n in entrypoints if n in affected)
+        candidates.append({"definition": name, "diagnostic": unsupported[name],
+                           "source": rows[name]["source"], "affected": affected,
+                           "entrypoints": families})
+    candidates.sort(key=lambda x: (-len(x["entrypoints"]), -len(x["affected"]),
+                                   x["definition"]))
+    return {"unsupported": len(blocked),
+            "diagnostic_counts": {reason: sum(v == reason for v in unsupported.values())
+                                  for reason in sorted(set(unsupported.values()))},
+            "frontier": candidates,
+            "unparsed": sorted(n for n, row in rows.items() if not row["parsed"])}
+
+
+def native_family(definitions, cases):
+    """Compare extraction-valid records per entrypoint, not rule policy."""
+    loader = RuleLoader(str(ROOT / "patterns"), False)
+    base, complex_ = loader.load()
+    if loader.errors:
+        raise AssertionError(loader.errors)
+    compiler = GrokRuleCompiler(base, complex_)
+    supported, unsupported = compile_supported(definitions, ENTRYPOINTS)
+    rows = {}
+    mismatches = []
+    exhausted = []
+    skipped = [c["id"] for c in cases if not c["subject"].isascii()]
+    for name in sorted(supported):
+        compiled = compiler.compile_rule(name, jit=False)
+        oracle = CompleteRule(compiled.source, compiled.captures, jit=False)
+        row = {"compared": 0, "native_matches": 0, "procedural_matches": 0,
+               "mismatches": 0, "resource_limited": 0}
+        for case in cases:
+            subject = case["subject"]
+            if not subject.isascii():
+                continue
+            expected = oracle.first_valid_record(subject)
+            try:
+                actual = supported[name].normalize(subject.encode("ascii"))
+            except NormalizationResourceError as exc:
+                row["resource_limited"] += 1
+                exhausted.append({"rule": name, "case": case["id"],
+                                  "error": str(exc), "native_matched": expected is not None})
+                continue
+            target = None if expected is None else (name, expected)
+            row["compared"] += 1
+            row["native_matches"] += expected is not None
+            row["procedural_matches"] += actual is not None
+            if key(actual) != key(target):
+                row["mismatches"] += 1
+                mismatches.append({"rule": name, "case": case["id"],
+                                   "native": target, "procedural": actual})
+        rows[name] = row
+    result = {"rules": rows, "unsupported": unsupported,
+              "cases": len(cases), "skipped_non_ascii": skipped,
+              "mismatches": mismatches, "resource_failures": exhausted}
+    # This is an exploratory differential; report all incompatibilities.
+    # Neither a completed workflow nor an empty comparison qualifies a rule.
+    emit("FAMILY_NATIVE", result)
+    return result
+
+
 def family():
     defs,_=load(ROOT/"patterns")
     cases=[{"id":f"{n}:{i}:{label}","subject":subject}
            for i,(n,label,subject) in enumerate(family_cases())]
     result=check_cases(defs,ENTRYPOINTS,cases)
     emit("FAMILY_INTEGRATED",result)
+    native_family(defs, cases)
     return result
 
 
@@ -203,6 +285,8 @@ def census():
     emit("CORPUS_INTEGRATED",{"definitions":len(defs),"supported":len(supported),
           "unsupported":unsupported,"synthetic_comparisons":comparisons,
           "synthetic_accepts":accepted,"resource_failures":resource_failures})
+    emit("DEPENDENCY_BLOCKERS", dependency_blockers(
+        inventory(ROOT/"patterns")["rows"], unsupported, ENTRYPOINTS))
     return supported,unsupported
 
 
@@ -265,6 +349,17 @@ def benchmark():
 
 
 class IntegratedQualificationTests(unittest.TestCase):
+    def test_dependency_blockers(self):
+        rows = {name: {"references": refs, "source": name, "parsed": True}
+                for name, refs in {"A": [], "B": ["A"], "C": ["B"],
+                                   "D": [], "E": ["D"]}.items()}
+        result = dependency_blockers(rows, {"A": "a", "B": "a", "C": "a",
+                                            "D": "d", "E": "e"}, ("C",))
+        self.assertEqual([x["definition"] for x in result["frontier"]], ["A", "D"])
+        self.assertEqual(result["frontier"][0]["affected"], ["A", "B", "C"])
+        self.assertEqual(result["frontier"][0]["entrypoints"], ["C"])
+        self.assertEqual(result["diagnostic_counts"], {"a": 3, "d": 1, "e": 1})
+
     def test_canonical(self):
         results=canonical()
         self.assertGreater(sum(x["fixture_record_checks"] for x in results if "fixture_record_checks" in x),0)
