@@ -134,6 +134,8 @@ class Compiled:
     eligible: frozenset
     local_pairs: int
     local_constraints: int
+    cached_base_variants: int
+    base_cache_hits: int
 
     def normalize(self, text, *, specialize=False, budget=None):
         # Conversion is deferred to terminal candidates in this research
@@ -173,7 +175,8 @@ def compile_rules(definitions, entrypoints, *, preferences=None, local=False):
     nodes = compile_paths(paths, order=order)
     return Compiled(nodes, MappingProxyType(roots), MappingProxyType(bindings),
                     eligible_single_endpoint(nodes), order.pairs if order else 0,
-                    order.constraints if order else 0)
+                    order.constraints if order else 0,
+                    len(lowerer._compiled_base), lowerer.cache_hits)
 
 
 def independent(root, text, bindings=None):

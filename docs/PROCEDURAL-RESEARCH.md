@@ -458,3 +458,22 @@ Run 47897437746 (CI #109) independently passed all three platforms,
 CI #111 inherited the generated-child interning failure of #110.
 The factory correction and integrated/extended qualification remain
 pending. Production remains unchanged.
+
+## REG03/07 capture-free compiled-definition registry
+
+InterningLowerer now keeps a build-time dictionary keyed by definition
+name and effective multiline option, reusing compiled capture-free
+definitions across all selected entrypoints of the same compilation.
+Successful entries retain logical lowering cost and maximum reference
+depth. Cached calls charge the original expanded-node budget and check
+the remaining reference depth; the definition namespace is immutable.
+Capture-bearing definitions retain occurrence-local slot allocation,
+while their capture-free children can still be shared. No runtime
+dictionary, mutable candidate state or result cache is introduced.
+Tests compare expanded vs cached descriptors, logical budgets, option
+variants and capture numbering, including a cached 64-level dependency
+that must reject when reached through an additional reference. Report
+base variants and cache hits in the integrated benchmark. This
+eliminates repeated lowering of eligible definitions, not the logical
+expansion limit or all work of capture-bearing components. Qualification
+pending.

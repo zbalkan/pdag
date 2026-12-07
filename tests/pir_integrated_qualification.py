@@ -242,7 +242,8 @@ def benchmark():
         emit("INTEGRATED_BENCH",{"rules":count,"subjects":len(subjects),
              "nodes":len(graph.nodes),"edges":sum(len(n.edges) for n in graph.nodes),
              "unique_edge_descriptors":len({id(e.motif) for n in graph.nodes for e in n.edges}),
-             "specialized_edges":len(graph.eligible),"graph_retained_bytes":retained,
+             "specialized_edges":len(graph.eligible),"cached_base_variants":graph.cached_base_variants,
+             "base_cache_hits":graph.base_cache_hits,"graph_retained_bytes":retained,
              "graph_peak_bytes":peak,"graph_build_us":graph_build,
              "reference_build_us":reference_build,
              "median_us":{n:median(v) for n,v in samples.items()},"samples_us":samples})

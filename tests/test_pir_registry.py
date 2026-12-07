@@ -61,6 +61,32 @@ class SharedDescriptorTests(unittest.TestCase):
         self.assertEqual(fullmatch(shared,b"abcab"),(
             ((0,"x","string"),0,2),((1,"x","string"),3,5)))
 
+    def test_cached_capture_free_reference_options_and_budget(self):
+        defs={"D":".","C":"(?<x>a)","A":"%{D}%{D}","R":"%{A}(?-m:%{D})%{C}%{C}"}
+        reference=Lowerer(defs)
+        lowerer=InterningLowerer(defs)
+        baseline=reference.rule("R")
+        op=lowerer.rule("R")
+        self.assertEqual(op,baseline)
+        self.assertEqual(lowerer.remaining,reference.remaining)
+        self.assertEqual(lowerer.serial,2)
+        self.assertGreater(lowerer.cache_hits,0)
+        self.assertIn(("D",True),lowerer._compiled_base)
+        self.assertIn(("D",False),lowerer._compiled_base)
+        self.assertNotIn(("C",True),lowerer._compiled_base)
+        self.assertEqual(fullmatch(op,b"\n\naaa"),fullmatch(baseline,b"\n\naaa"))
+        lowerer.remaining=0
+        with self.assertRaises(Unsupported):
+            lowerer.rule("A")
+
+    def test_cached_reference_still_checks_depth(self):
+        defs={"D64":"a"}
+        defs.update({f"D{i}":f"%{{D{i+1}}}" for i in range(64)})
+        lowerer=InterningLowerer(defs)
+        lowerer.rule("D1")  # 64 definitions, including D64
+        with self.assertRaises(Unsupported):
+            lowerer.rule("D0")  # 65 definitions even if D1 is cached
+
     def test_commit_wrapper_interns_generated_child(self):
         lowerer=InterningLowerer({"R":"a++a++"})
         root=lowerer.rule("R")

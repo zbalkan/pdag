@@ -2,10 +2,13 @@
 
 Keep the expanded Lowerer as the reference. This experiment shares immutable
 IR objects, not graph states, candidate iterators, or capture values.
-ASTs are parsed once per definition within a compilation. Lowering still
-visits every occurrence (including all existing depth/size checks); do not
-claim reference-expansion work has been eliminated.
+ASTs are parsed once per definition within a compilation. Capture-free
+definitions are lowered once per effective option state, with logical
+expansion-size and reference-depth checks retained at every call site.
 """
+from types import MappingProxyType
+
+from pir_inventory import Unsupported
 from pir_ir import Lowerer
 
 
@@ -34,14 +37,53 @@ class DescriptorPool:
 
 class InterningLowerer(Lowerer):
     def __init__(self, definitions, *, multiline=True):
-        super().__init__(dict(definitions), multiline=multiline)
+        super().__init__(MappingProxyType(dict(definitions)), multiline=multiline)
         self.pool = DescriptorPool()
         self._trees = {}
+        self._compiled_base = {}
+        self._depths = []
+        self.cache_hits = 0
 
     def tree(self, name):
         if name not in self._trees:
             self._trees[name] = super().tree(name)
         return self._trees[name]
+
+    def rule(self, name, multiline=None):
+        if multiline is None:
+            multiline = self.multiline
+        if name in self.active or len(self.active)>=64:
+            raise Unsupported("reference cycle or depth")
+        if name not in self.definitions:
+            raise Unsupported("unknown reference")
+        key = (name, multiline)
+        cached = self._compiled_base.get(key)
+        if cached is not None:
+            op, cost, depth = cached
+            # The definition namespace is immutable and cached definitions
+            # completed all dependency checks before publication. Cyclic
+            # dependencies cannot be hidden by a successful cached entry.
+            if len(self.active)+depth>64:
+                raise Unsupported("reference cycle or depth")
+            if cost>self.remaining:
+                self.remaining=-1
+                raise Unsupported("lowering size budget")
+            self.remaining-=cost
+            self.cache_hits+=1
+        else:
+            before, serial = self.remaining, self.serial
+            self._depths.append(1)
+            try:
+                op = super().rule(name, multiline)
+            finally:
+                depth = self._depths.pop()
+            # Capture-bearing definitions require occurrence-local slot
+            # allocation; never reuse their whole compiled descriptor by name.
+            if self.serial==serial:
+                self._compiled_base[key]=(op,before-self.remaining,depth)
+        if self._depths:
+            self._depths[-1]=max(self._depths[-1],depth+1)
+        return op
 
     def make(self, kind, value=None, children=()):
         return self.pool.intern(super().make(kind,value,children))
