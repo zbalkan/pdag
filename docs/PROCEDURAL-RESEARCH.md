@@ -104,3 +104,156 @@ Character representation, capture rollback data structures, compound
 repetition, assertions and optional automata experiments remain separate
 research decisions. Sharing is not a guarantee of lower latency or fewer
 transition attempts. No production migration is authorized by this entry.
+
+## Graph representation and repeated edge values — design assessment (2026-12-07)
+
+Basis: owner-supplied discussion *Optimizing Graphs with Common or Duplicate
+Edge Values*, especially sections 1–2, 4–7, 8, 10 and 12–14. The discussion
+distinguishes exact duplicate edges, parallel edges, repeated attributes
+and repeated observations. Its dictionary-encoding and CSR examples motivate
+representation experiments; its shortest-path and flow reductions do not
+establish PDAG equivalence. External references in the supplied discussion
+were not independently qualified for this assessment. The following
+application to normalization is our design analysis, not a result reported
+by that discussion.
+
+### Decisions and boundaries
+
+| ID | Decision | Status |
+|---|---|---|
+| GR01 | Intern exact immutable semantic descriptors in a build-time dictionary; edge occurrences reference descriptors. Share literals, character predicates, base motifs and eligible complex components. | Approved research design (REG03). |
+| GR02 | Preserve graph connectivity, occurrence-specific capture bindings, continuation targets, local order and terminal identities. Equal edge values are not sufficient for graph-state merging. | Required invariant. |
+| GR03 | Use dictionary-backed prefix construction, retain safe literal compression, and freeze ordered adjacency. Nonempty acceptance metadata encodes terminal status, including terminals with outgoing edges. | Approved research design. |
+| GR04 | Compare direct object references, integer-indexed immutable tables and dictionary lookup using the same semantic descriptors and graph. Do not prescribe an additional runtime lookup when direct references suffice. | REG04 experiment, representation not selected. |
+| GR05 | Compare flat adjacency and CSR with the existing tuple adjacency, independently of interning. | Proposed optional experiment; not an adoption decision. |
+| GR06 | Investigate reuse of recognition candidates among outgoing occurrences of the same motif only if local order and resource semantics can be preserved. | Proposed optional experiment; no runtime cache or grouping yet. |
+| GR07 | Retain exact suffix consolidation as a deferred graph-state optimization, requiring complete continuation and acceptance equivalence. | Deferred. |
+| GR08 | Do not introduce shortest-path queues, weight aggregation, flow reductions, generalized component contraction or unrestricted dominance pruning. | Outside the current algorithm; revisit only with a specific normalization requirement. |
+
+The distinction is between a reusable semantic descriptor and an edge
+occurrence. A conceptual edge contains a motif reference, destination,
+capture binding and precedence information (which may be implicit in frozen
+adjacency order). A node contains ordered outgoing occurrences and accepting
+rule identities. A descriptor contains the resolved operation and its
+parameters, including ordered candidates, context and commitment where
+applicable. Capture-bearing components also require occurrence-specific
+binding/layout information. Keep only the metadata needed by the selected
+representation; these are logical fields, not a mandatory object hierarchy.
+
+The compiler's interning key is exact canonical semantic structure, not
+pattern spelling, language equality or a hash value alone. Hash collisions
+must be resolved by equality. Two equivalent character-class spellings can
+share a descriptor; greedy and lazy scans cannot share a descriptor that
+loses their different candidate order. Resolve Logstash options before
+interning, including at reference call sites. References to the same
+descriptor must not imply shared mutable invocation state, shared captures,
+shared candidate cursors or cached match results.
+
+A build-time dictionary can assign dense IDs and publish a tuple of descriptors,
+or intern objects and store direct references. Python already stores object
+references, so integer encoding is not inherently smaller or faster than
+object sharing. Dictionary interning does not reduce edge or node counts,
+nor necessarily parsing attempts. With E edges and M unique descriptors,
+descriptor storage changes from O(E) copies to O(M) objects only when the
+baseline actually owns duplicate descriptors; occurrence storage remains
+O(E). Count reachable unique objects and measure allocation costs rather
+than using hypothetical byte sizes as evidence.
+
+### Semantic graph invariants and regression cases
+
+The original liblognorm uses an explicit terminal flag and local parser
+reuse: [pdag.h](https://github.com/rsyslog/liblognorm/blob/8b92d01d5bcc7ca742382bc6c8f2d68462956af5/src/pdag.h#L111-L117),
+[ln_pdagAddParserInstance](https://github.com/rsyslog/liblognorm/blob/8b92d01d5bcc7ca742382bc6c8f2d68462956af5/src/pdag.c#L864-L889)
+and [terminal acceptance](https://github.com/rsyslog/liblognorm/blob/8b92d01d5bcc7ca742382bc6c8f2d68462956af5/src/pdag.c#L1715-L1721).
+The current research contract derives terminal status from accepting
+metadata, retains full-subject root acceptance and permits component
+endpoints to resume their caller. Do not infer the exact Grok component
+terminal order from liblognorm's committed partial-match implementation.
+
+| Fixture | Required result |
+|---|---|
+| AXC and BXD, common X descriptor | AXC and BXD succeed with their own identities; AXD and BXC reject. |
+| AXY and BXY | Preserve the distinct accepted rule identities even if the suffix descriptor is shared. |
+| A and AB | Both terminals retained; A's terminal is not compressed away. |
+| Same parser with different field destinations/conversions | Recognition descriptor can be shared; extraction remains occurrence-specific. |
+| Greedy/lazy and scoped option variants | Do not intern semantically distinct descriptors. |
+| Competing paths, failed extraction and nullable transitions | Preserve ordered search, rollback, full consumption and error distinctions. |
+
+Prefix consolidation is permitted when the complete transition semantics
+and bindings are equivalent and the shared prefix preserves the current
+rule precedence contract. Suffix-state minimization is not required by
+descriptor sharing. Any future bottom-up structural minimization must
+include ordered outgoing transition signatures, canonical destination IDs,
+acceptance metadata and relevant path/commitment context; terminal equality
+alone or language equality alone is insufficient.
+
+### Optional physical-layout experiment (REG04.1 / GR05)
+
+The current runtime control is immutable adjacency tuples. Compare it with
+a flat tuple of edge records and, if justified, CSR using node offsets and
+parallel edge arrays (target, motif reference and binding, with order
+encoded by position). Terminal identities need a separate per-node table
+or equivalent ranges. Preserve adjacency order exactly; sorting by motif ID
+to improve locality is not permitted if it changes precedence. Validate
+monotonic offsets, final offset equal to edge count, valid targets/IDs and
+acceptance ranges. Compact primitive arrays must have checked integer
+widths and be private/read-only by contract; Python array.array is mutable.
+No mandatory native extension or new graph dependency.
+
+CSR targets representation locality and memory, not fewer logical
+transitions. Its expected O(V+E) graph storage does not include motif
+programs, capture bindings or terminal payloads. Tuple-based CSR is not
+automatically packed storage. Test graph construction and immutable
+publication, exact equivalent traversal, memory and latency. A null result
+is sufficient to retain the simpler adjacency implementation.
+
+### Optional grouped execution experiment (REG06.1 / GR06)
+
+Sharing a descriptor does not imply sharing its execution. Multiple
+outgoing edges may use the same motif at the same input offset but have
+different continuations and capture bindings. The current ordered DFS
+contract tries one edge, then each of its ordered candidates with the
+entire continuation, before moving to the next edge. Candidate-major
+grouping across edges changes this contract.
+
+Counterexample: two ordered edges use greedy [0-9]+ with suffixes
+"23" (edge A) and "3" (edge B), respectively, on subject "123".
+A is preferred. The common scanner yields endpoints 3, 2, 1.
+Edge-major search finds A at endpoint 1. Candidate-major grouping
+finds B at endpoint 2 first. Both can recognize the subject but the selected
+rule and capture can differ. This is a mandatory regression if grouped
+execution is attempted, not an already executed test.
+
+A future experiment may reuse an ordered recognition stream while
+preserving edge-major continuation order, using only eligible
+context-independent recognition results. Do not conflate this with
+failure memoization or general dominance pruning. Replaying a stream may
+need buffering or recomputation; eager enumeration may also raise resource
+errors for candidates that the ordinary search would never visit. Define
+and test resource accounting, laziness, abort propagation, rollback,
+commitment and same-endpoint capture alternatives before claiming
+equivalence. State identified solely by (node, offset) is not in general
+sufficient for failure reuse. Retain the ungrouped runtime if equivalence
+or benefit is not demonstrated.
+
+### Measurement and selection
+
+Keep REG02 dialect correction as a prerequisite for executable descriptor
+sharing, followed by REG03 and REG04. Treat REG04.1 and REG06.1 as
+independent optional experiments, not blockers to the minimum viable
+procedural architecture. Run the same prebuilt graphs and inputs across
+representations, with construction timed separately, exact rule identity,
+capture spans, typed output and failures checked before timing. Measure
+unique descriptors, occurrence counts, graph nodes/edges, build time,
+retained/peak allocation, transition/candidate counts, character checks
+and latency. Use representative reachable rule families and synthetic
+high-reuse/low-reuse controls; rotate timing order and report variability.
+Do not infer runtime frequency from definition dependency counts. Existing
+PCRE2, liblognorm and standalone semantic IR controls remain independent
+comparison baselines in their qualified scopes.
+
+Decision criterion: prefer the smallest correct implementation that
+demonstrates useful structural or runtime benefit. Representation sharing
+precedes semantic graph changes. No requirement to adopt CSR, grouped
+execution, packed arrays, suffix minimization or other optimizations
+without evidence.

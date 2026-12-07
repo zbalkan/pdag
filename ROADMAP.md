@@ -1,6 +1,6 @@
 # PDAG — Roadmap and qualification
 
-As of 2026-12-06. Authoritative development branch: `feat/deterministic-normalization`.
+As of 2026-12-07. Authoritative development branch: `feat/deterministic-normalization`.
 Design contract: [Architecture and decisions](docs/adr/0001-deterministic-normalization.md).
 
 ## Current checkpoint
@@ -19,7 +19,7 @@ Latest qualified baseline: [796bab8](https://github.com/zbalkan/pdag/commit/796b
 
 ## Active research extension
 
-The existing qualified production baseline is retained. The owner selected Logstash as source-language authority and approved shared dictionary-backed motif descriptors on 2026-12-07. The active PIR/REG research sequence and exit criteria are in [Procedural IR research](docs/PROCEDURAL-RESEARCH.md); the [Grok specification](docs/GROK-SPECIFICATION.md) defines the pinned compatibility reference. Research does not supersede accepted production ADR-0001 until independently qualified and accepted. Prior alternative branches remain comparative controls.
+The existing qualified production baseline is retained. The owner selected Logstash as source-language authority and approved shared dictionary-backed motif descriptors on 2026-12-07. The active PIR/REG research sequence and exit criteria are in [Procedural IR research](docs/PROCEDURAL-RESEARCH.md); the [Grok specification](docs/GROK-SPECIFICATION.md) defines the pinned compatibility reference. Research does not supersede accepted production ADR-0001 until independently qualified and accepted. Prior alternative branches remain comparative controls. The [graph representation assessment](docs/PROCEDURAL-RESEARCH.md#graph-representation-and-repeated-edge-values--design-assessment-2026-12-07) records GR01–GR08: descriptor sharing is approved; CSR (REG04.1) and grouped recognition (REG06.1) are optional experiments, not production requirements. Preserve edge-major candidate order and terminal identities; do not merge graph states on equal edge values.
 
 ## Ordered completion gates
 
