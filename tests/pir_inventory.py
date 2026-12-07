@@ -150,6 +150,9 @@ class Parser:
             option = OPTIONS.match(self.s,start)
             value = ""
             if named:
+                # The pinned Ruby dialect rejects Python-style named groups.
+                if self.s.startswith("(?P<",start):
+                    self.fail("unsupported Python-style named group")
                 kind,value = "named_capture",named[1] or named[2]
                 self.i = named.end()
             elif option:

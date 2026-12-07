@@ -26,6 +26,9 @@ def matrix():
                     "(?<x>a*?)(?<y>a*)","(?<x>a*)(?<y>a*?)",
                     "(?<x>a|)(?<y>b*)","(?<x>[ab]+)2",
                     r"(?<x>[\dA-F]+)",r"(?<x>[^a-z]+)",
+                    r"(?<x>[[:alnum:]]+)",r"(?<x>[[[:alnum:]]_%!$@:.,+~-]+)",
+                    r"(?<x>[\b])",r"(?<x>[^\b])",
+                    r"(?<x>(/[[[:alnum:]]_%!$@:.,+~-]*)+)",
                     "(?:ab)*c","(?:a|ab)+c","(?<x>a|ab)?c",
                     "(?<x>a)?b","(?<x>a?)?","(?<x>a?)??",
                     "(?:ab)*?c","(?:a|ab){1,2}?c","(?:a|ab){1,2}c",
@@ -40,7 +43,8 @@ def matrix():
     subjects=tuple(bytes(chars) for n in range(4)
                    for chars in product(b"ab1 ",repeat=n))
     subjects+= (b"\n",b"\t",b"\r",b"\v",b"\f",b"\0",b"F",b"z",b"_",
-                b"aaab",b"aaac",b"ab2",b"12",b"a\nb",b"\t1")
+                b"aaab",b"aaac",b"ab2",b"12",b"a\nb",b"\t1",
+                b"\x08",b"/var/log",b"/A_1-2",b"/bad path",b"-",b"%")
     return sorted(sources),subjects
 
 

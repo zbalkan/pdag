@@ -529,3 +529,20 @@ unvisited constructs may expose additional blockers. Do not equate
 structural reach with guaranteed additional coverage. Add a synthetic
 frontier regression. No production changes, new dependencies, grammar
 extensions or budget increases. Qualification pending.
+
+
+## Scoped ASCII character-class and lexical corrections
+
+The #114 native lexical audit established that jls-grok accepts class
+backspace (not a word boundary) and rejects Python-style named captures
+and braced hexadecimal escapes. Correct those explicit discrepancies;
+retain the existing ASCII-only subject contract. Add the positive POSIX
+alnum predicate required by UNIXPATH (and its dependent PATH/Bacula
+definitions), using the existing nested class union representation.
+Do not implement other POSIX classes, Unicode, or class intersection
+in this change. Local Ruby 3.3.8 probes confirmed the complete ASCII
+membership of the two relevant class forms and class backspace, as
+well as the two invalid syntaxes; pinned Joni/Logstash qualification
+remains mandatory. Expand exhaustive ASCII unit checks and the shared
+native differential matrix with the actual UNIXPATH form. Do not claim
+additional executable coverage before the census. No production changes.

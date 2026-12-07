@@ -25,6 +25,24 @@ class IRTests(unittest.TestCase):
                 self.assertEqual(fullmatch(op,subject),())
                 self.assertIsNone(fullmatch(op,subject+subject))
 
+    def test_ascii_posix_and_class_backspace(self):
+        for source, expected in (
+            ("[[:alnum:]]", frozenset(b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")),
+            ("[[[:alnum:]]_%!$@:.,+~-]", frozenset(b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_%!$@:.,+~-")),
+            (r"[\b]", frozenset((8,))),
+            (r"[^\b]", frozenset(range(128))-{8}),
+        ):
+            op = compile_one(source)
+            for n in range(128):
+                self.assertEqual(fullmatch(op,bytes((n,))) is not None, n in expected, (source,n))
+        op = compile_one(r"(/[[[:alnum:]]_%!$@:.,+~-]*)+")
+        for text in (b"/",b"/var/log",b"/A_1-2"):
+            self.assertEqual(fullmatch(op,text),())
+        self.assertIsNone(fullmatch(op,b"/bad path"))
+        for source in (r"\x{61}", "(?P<x>a)", "[[:alpha:]]"):
+            with self.subTest(source=source), self.assertRaises(Unsupported):
+                compile_one(source)
+
     def test_scanner_continuations(self):
         for source,text,expected in (
             (r"(?<x>[0-9]+)2",b"12",(0,1)),

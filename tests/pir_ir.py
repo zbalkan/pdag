@@ -37,8 +37,10 @@ def character(node, multiline=True):
         return frozenset((CONTROL[node.value[-1]],))
     if node.kind == "hex_escape":
         raw = node.value[2:]
+        if raw.startswith("{"):
+            raise Unsupported("unsupported braced hex escape")
         try:
-            n = int(raw.strip("{}"),16)
+            n = int(raw,16)
         except ValueError as exc:
             raise Unsupported("invalid hex escape") from exc
         if n not in ASCII:
@@ -52,6 +54,12 @@ def character(node, multiline=True):
         return ASCII-mask if c.isupper() else mask
     if node.kind == "dot":
         return ASCII if multiline else ASCII-{10}
+    if node.kind == "posix_class":
+        # The bundled UNIXPATH dependency requires this ASCII projection.
+        # Other POSIX classes and non-ASCII semantics remain unqualified.
+        if node.value == "[:alnum:]":
+            return WORD - {95}
+        raise Unsupported("unsupported POSIX class: "+node.value)
     if node.kind == "character_class":
         parts = list(node.children)
         negate = bool(parts and parts[0].kind=="class_negation")
@@ -59,11 +67,17 @@ def character(node, multiline=True):
             parts.pop(0)
         mask = frozenset()
         i = 0
+        def class_atom(part):
+            # Ruby interprets backspace inside a class, word boundary outside.
+            if part.kind == "assertion" and part.value == r"\b":
+                return frozenset((8,))
+            return character(part)
+
         while i<len(parts):
-            first = character(parts[i])
+            first = class_atom(parts[i])
             if (i+2<len(parts) and parts[i+1].kind=="class_literal"
                     and parts[i+1].value=="-"):
-                last = character(parts[i+2])
+                last = class_atom(parts[i+2])
                 if len(first)!=1 or len(last)!=1 or min(first)>min(last):
                     raise Unsupported("unsupported range")
                 mask |= frozenset(range(min(first),min(last)+1))
