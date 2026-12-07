@@ -48,3 +48,5 @@ jobs:
         run: python tests/pir_ir_differential.py --joni-classpath '/usr/share/java/*'
       - if: runner.os == 'Linux'
         run: python tests/pir_logstash_oracle.py
+      - if: runner.os == 'Linux'
+        run: python tests/pir_logstash_differential.py

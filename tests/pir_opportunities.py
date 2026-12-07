@@ -43,7 +43,10 @@ def inspect(node, blockers, deps):
     elif kind=="atomic":
         blockers.add("commitment")
     elif kind in ("options","scoped_options"):
-        blockers.add("options")
+        if node.value not in ("m","-m") or kind=="options":
+            # Unscoped options are conservatively counted as a blocker in
+            # this structural estimate; executable coverage is authoritative.
+            blockers.add("options")
     elif kind not in ("sequence","choice","group","unnamed_capture","named_capture","comment"):
         blockers.add("other:"+kind)
     for child in node.children:

@@ -257,3 +257,7 @@ demonstrates useful structural or runtime benefit. Representation sharing
 precedes semantic graph changes. No requirement to adopt CSR, grouped
 execution, packed arrays, suffix minimization or other optimizations
 without evidence.
+
+## REG02 initial dialect correction
+
+The isolated IR now defaults to Logstash dot-all semantics and resolves supported m/-m scopes, including inherited reference options and restoration at group boundaries. Other options and unscoped option changes at alternation boundaries remain explicitly unsupported. The old standalone Joni matrix explicitly uses its original non-dot-all profile. New Linux actual jls-grok raw-span matrix runs inside the pinned Logstash distribution via the Ruby filter, asserts installed jls-grok/JRuby versions, compiles each expression once and compares recognition and every ASCII capture span, including reference option probes. This is separate from filter event extraction/coercion. Report capture-based lowering coverage by role. Qualification pending; full lexical grammar, Unicode, i/x, and extraction-policy differences remain outstanding. No production changes.

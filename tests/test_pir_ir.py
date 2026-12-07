@@ -49,9 +49,31 @@ class IRTests(unittest.TestCase):
         self.assertEqual(fullmatch(op,b"12;3"),(((0,"[a][b]","int"),0,2),((1,"z","string"),3,4)))
 
     def test_reject_unsupported(self):
-        for source in ("(?m)a.b","a++","(?>a|ab)c","(?<=a)b","(?:ab)*","(?<x>a)?"):
+        for source in ("(?i)a.b","(?x:a b)","a(?-m)b|c.d","a++","(?>a|ab)c","(?<=a)b","(?:ab)*","(?<x>a)?"):
             with self.subTest(source=source),self.assertRaises(Unsupported):
                 compile_one(source)
+
+    def test_logstash_multiline_scope(self):
+        for source,subject,expected in (
+            (".",b"\n",True),
+            ("(?-m).",b"\n",False),
+            ("(?-m:.)",b"\n",False),
+            ("(?-m:.) .",b"a \n",True),
+            ("(?-m:.(?m:.))",b"a\n",True),
+            ("(?-m).(?m).",b"a\n",True),
+            ("(?-m:.|a).",b"a\n",True),
+            ("(?:(?-m).).",b"a\n",True),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(fullmatch(compile_one(source),subject) is not None,expected)
+        defs={"D":".","R":"(?-m:%{D})%{D}"}
+        op=Lowerer(defs).rule("R")
+        self.assertEqual(fullmatch(op,b"a\n"),())
+        self.assertIsNone(fullmatch(op,b"\n\n"))
+        defs={"D":"(?-m).","R":"%{D}%{D}"}
+        self.assertEqual(fullmatch(Lowerer(defs).rule("R"),b"aa"),())
+        self.assertIsNone(fullmatch(Lowerer(defs).rule("R"),b"a\n"))
+        self.assertIsNone(fullmatch(Lowerer({"R":"."},multiline=False).rule("R"),b"\n"))
 
     def test_bounds_and_recovery(self):
         op=compile_one("a+")
@@ -72,17 +94,23 @@ class IRTests(unittest.TestCase):
 
 def coverage():
     defs,locations=load(Path(__file__).resolve().parents[1]/"patterns")
+    from pir_inventory import inventory
+    rows=inventory(Path(__file__).resolve().parents[1]/"patterns")["rows"]
+    roles={role:{"total":0,"lowered":0} for role in ("base","complex")}
     supported=[]
     deferred={}
     for name in sorted(defs):
+        role="complex" if set(rows[name]["transitive"]) & {"named_capture","reference_capture"} else "base"
+        roles[role]["total"]+=1
         try:
             Lowerer(defs).rule(name)
         except Unsupported as exc:
             deferred[name]={"reason":str(exc),"source":locations[name]}
         else:
             supported.append(name)
+            roles[role]["lowered"]+=1
     print("PIR_LOWERING "+json.dumps({"definitions":len(defs),"supported":supported,
-                                     "deferred":deferred},sort_keys=True),flush=True)
+                                     "deferred":deferred,"roles":roles},sort_keys=True),flush=True)
 
 
 if __name__=="__main__":

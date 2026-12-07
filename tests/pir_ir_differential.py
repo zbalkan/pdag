@@ -51,7 +51,7 @@ def execute(classpath):
     sources,subjects=matrix()
     requests=[]
     for source in sources:
-        op=Lowerer({"R":source}).rule("R")
+        op=Lowerer({"R":source},multiline=False).rule("R")
         for subject in subjects:
             requests.append((source,subject,spans(op,subject)))
     # Batch the Java process once. The Java runner recompiles the pattern
