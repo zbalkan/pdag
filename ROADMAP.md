@@ -17,6 +17,10 @@ Latest qualified baseline: [796bab8](https://github.com/zbalkan/pdag/commit/796b
 | Motif-oriented construction | Production builder and eight-entrypoint family qualified; lexical and depth corrections qualified; namespace isolation, failure reuse and bounded group decomposition qualified (C05/V04 closed) |
 | Registry-derived adjacency | Production ordering, independent rank certificate and exact canonical/family ambiguity winners qualified (C06/V06 closed) |
 
+## Active research extension
+
+The existing qualified production baseline is retained. The owner selected Logstash as source-language authority and approved shared dictionary-backed motif descriptors on 2026-12-07. The active PIR/REG research sequence and exit criteria are in [Procedural IR research](docs/PROCEDURAL-RESEARCH.md); the [Grok specification](docs/GROK-SPECIFICATION.md) defines the pinned compatibility reference. Research does not supersede accepted production ADR-0001 until independently qualified and accepted. Prior alternative branches remain comparative controls.
+
 ## Ordered completion gates
 
 Work on the existing branch in independently qualified changes. Update this document as gates close; do not generate a new report per experiment. No new issue, PR, branch or merge without approval. Previous P/R/M identifiers below preserve traceability; this sequence consolidates rather than discards their outstanding requirements.

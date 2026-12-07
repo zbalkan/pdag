@@ -46,3 +46,61 @@ New independent differential generates supported-fragment expressions and 100 AS
 ## Logstash reference selection
 
 See [Grok specification](GROK-SPECIFICATION.md). Owner selected Logstash as source-language authority. Run 47701280590 passed all platforms (174 discovery tests per OS); Ubuntu independent Joni matrix 521 patterns × 100 subjects = 52,100 comparisons, 6,517 matches, zero discrepancies. Marginal structural coverage: 145 baseline; compound repeat 174; assertion 155; both 193; compound repeat + lookaround 192; all three 249. Standalone Joni is not Logstash's actual configuration. Verify default options and released gem behavior before changing IR or adding features. Actual filter integration harness added, qualification pending.
+
+## Approved research design — shared motif descriptors (2026-12-07)
+
+Owner approved dictionary-backed motif references rather than deduplicating
+graph paths solely because edge labels are equal. This selects the research
+design; ADR-0001 remains the accepted production contract until replacement
+is qualified and explicitly accepted.
+
+- Preserve capture-free base and extraction-bearing complex definition roles.
+  Entrypoint selection is independent of role; complex components may be reused.
+- Parse definitions once, retain dependency references, resolve the selected
+  Logstash dialect and effective option scopes, and lower reachable components.
+- Intern immutable exact semantic descriptors using a build-time dictionary.
+  Share parsing operations, predicates, literals and eligible reusable
+  components, not occurrence-specific targets, capture bindings or priorities.
+  Equality includes candidate order, effective options, context, commitment
+  and capture layout where relevant. Equal recognized languages are not enough.
+- Build a prefix trie with edges referencing shared descriptors. Preserve
+  independent continuations, terminal acceptance identities and ordered DFS.
+  Nonempty accepting metadata represents terminal status; terminal nodes
+  need not be leaves. Do not merge unrelated graph states solely on labels.
+- Compress eligible literal paths without crossing terminal or other semantic
+  boundaries. Freeze the graph and descriptor registry. Compare direct
+  immutable object references, integer-indexed tuple storage and dictionary
+  lookup before selecting a physical runtime representation.
+- Retain resumable ordered candidates for Grok components; the committed
+  partial-result contract of the liblognorm prototype is not sufficient.
+  No general suffix minimization, generalized memoization or new runtime
+  dependency is required for this increment.
+
+Evidence from run 47737480980: all three platforms passed. Inventory 171
+base and 191 complex definitions; 87 and 58 respectively lowerable in the
+old ASCII IR. Of 910 distinct dependency relationships, 786 target base
+definitions and 124 target complex ones. 112 complex definitions are
+referenced by other definitions. Counts are structural, not runtime
+frequency. Actual Logstash 9.4.0 / Grok 4.4.4 probes confirm default dot
+matches newline, scoped -m excludes it, tested non-ASCII shorthand classes
+reject, explicit Unicode letter property accepts, absent capture is null
+with keep_empty_captures, duplicate string captures produce an array and
+numeric conversion can coerce prefixes or invalid text. Existing strict
+project extraction policies are unchanged. The prior 52,100-case standalone
+Joni matrix is not a Logstash-equivalence certificate.
+
+| Gate | Exit evidence |
+|---|---|
+| REG01 | Record role counts and dependency relationships; complete for existing inventory, repeat after dialect correction. |
+| REG02 / PIR07 | Qualify Logstash default/scoped options, lexical rules and raw capture semantics before expanding the IR; report base/complex lowering coverage separately. |
+| REG03 / DS01 / DS04 | Compare expanded descriptors with shared exact semantic descriptors; prove no conflation of greedy/lazy, capture, context or option variants. |
+| REG04 / DS03 | Build equivalent independent-path graphs with owned descriptors, direct shared object references, dictionary lookups and integer indices; compare exact outputs, graph counts, unique descriptors, build time, retained/peak memory and latency. Prebuild all controls outside timing. |
+| REG05 / REG06 | Qualify candidate enumeration and context-proven single-endpoint specialization, including failed continuation, captures and resource semantics. |
+| REG07 / PIR09 | Compile selected complex entrypoints and reusable complex components with explicit acceptance and shared base descriptors. Compare with independent IR evaluator and Logstash within common semantics. Include AXC/BXD cross-path rejection and AXY/BXY identity retention. |
+| REG08 / PIR10 | Compare local precedence with existing global policy; do not silently change winners or compare all registry pairs by default. |
+| REG09 / PIR13–16 | Evaluate real corpus, compilation/runtime work, memory, resource bounds and cross-platform correctness against existing controls; adopt only measured useful complexity. |
+
+Character representation, capture rollback data structures, compound
+repetition, assertions and optional automata experiments remain separate
+research decisions. Sharing is not a guarantee of lower latency or fewer
+transition attempts. No production migration is authorized by this entry.
