@@ -92,6 +92,17 @@ output { stdout { codec => json_lines } }
 '''
 
 
+def classify_agreements(coverage):
+    # A clean rule must have actually been compared. A positive match
+    # and an all-negative sample set establish different evidence.
+    clean={name: row for name,row in coverage.items()
+           if row["compared"] and not row["mismatches"]}
+    positive=sorted(name for name,row in clean.items() if row["positive_agreements"])
+    negative_only=sorted(name for name,row in clean.items()
+                         if not row["positive_agreements"] and row["negative_agreements"])
+    return positive,negative_only
+
+
 def run():
     defs,_=load(ROOT/"patterns")
     rows=inventory(ROOT/"patterns")["rows"]
@@ -202,17 +213,14 @@ def run():
                                      "native":a,"ir":e})
     if len(seen)!=len(requests):
         raise AssertionError(("missing events",len(seen),len(requests),proc.stderr[-4000:]))
-    clean={name: row for name,row in coverage.items() if not row["mismatches"]}
-    positive=sorted(name for name,row in clean.items() if row["positive_agreements"])
-    negative_only=sorted(name for name,row in clean.items()
-                         if not row["positive_agreements"] and row["negative_agreements"])
+    positive,negative_only=classify_agreements(coverage)
     print("PIR_NATIVE_CORPUS "+json.dumps({
         "definitions":len(defs),"lowered":len(expected)+len(resource_limited),
         "not_lowered":len(skipped),"resource_limited":resource_limited,
         "native_errors":errors,"compared":compared,"mismatch_count":mismatch_count,
         "mismatched_rules":sorted(mismatched_rules),"examples":examples,
         "native_compiled_rules":len(native_compiled),
-        "zero_observed_discrepancy_rules":len(clean),
+        "zero_observed_discrepancy_rules":len(positive)+len(negative_only),
         "positive_agreement_rules":len(positive),
         "negative_only_agreement_rules":len(negative_only),
         "negative_only_definitions":negative_only,"per_rule_coverage":coverage,

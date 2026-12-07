@@ -376,7 +376,9 @@ class IntegratedQualificationTests(unittest.TestCase):
 
 
 if __name__=="__main__":
-    canonical()
+    suite=unittest.defaultTestLoader.loadTestsFromTestCase(IntegratedQualificationTests)
+    if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
+        raise SystemExit(1)
     family()
     census()
     benchmark()

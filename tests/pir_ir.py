@@ -313,7 +313,7 @@ def repeated(op,text,start,budget):
     child=op.children[0]
 
     def remaining(count,offset):
-        return iter(()) if hi is not None and count>=hi else iter(candidates(child,text,offset,budget))
+        return iter(()) if hi is not None and count>=hi else iter(_candidates(child,text,offset,budget))
 
     stack=[(0,start,(),remaining(0,start),False)]
     while stack:
@@ -334,7 +334,7 @@ def repeated(op,text,start,budget):
         stack.pop()
 
 
-def candidates(op,text,start,budget):
+def _candidates(op,text,start,budget):
     budget.tick()
     if op.kind=="set":
         if start<len(text):
@@ -374,23 +374,23 @@ def candidates(op,text,start,budget):
         offset=start if width is None else start-width
         found=False
         if offset>=0:
-            for end,_ in candidates(op.children[0],text,offset,budget):
+            for end,_ in _candidates(op.children[0],text,offset,budget):
                 if width is None or end==start:
                     found=True
                     break
         if found!=negative:
             yield start,()
     elif op.kind=="commit":
-        first=next(candidates(op.children[0],text,start,budget),None)
+        first=next(_candidates(op.children[0],text,start,budget),None)
         if first is not None:
             yield first
     elif op.kind=="repeat":
         yield from repeated(op,text,start,budget)
     elif op.kind=="choice":
         for child in op.children:
-            yield from candidates(child,text,start,budget)
+            yield from _candidates(child,text,start,budget)
     elif op.kind=="capture":
-        for end,inner in candidates(op.children[0],text,start,budget):
+        for end,inner in _candidates(op.children[0],text,start,budget):
             yield end,((op.value,start,end),)+inner
     elif op.kind=="sequence":
         # Explicit continuation stack, not recursive sequence expansion.
@@ -400,7 +400,7 @@ def candidates(op,text,start,budget):
         # The list belongs to this generator invocation. Each frame owns
         # only a rollback checkpoint; snapshots escape only at yields.
         joined=[]
-        stack=[(0,0,iter(candidates(op.children[0],text,start,budget)))]
+        stack=[(0,0,iter(_candidates(op.children[0],text,start,budget)))]
         while stack:
             index,checkpoint,remaining=stack[-1]
             del joined[checkpoint:]
@@ -413,9 +413,17 @@ def candidates(op,text,start,budget):
             if index+1==len(op.children):
                 yield end,tuple(joined)
             else:
-                stack.append((index+1,len(joined),iter(candidates(op.children[index+1],text,end,budget))))
+                stack.append((index+1,len(joined),iter(_candidates(op.children[index+1],text,end,budget))))
     else:
         raise ValueError("Invalid IR operation")
+
+
+def candidates(op,text,start,budget):
+    """Translate host stack exhaustion at the candidate-stream boundary."""
+    try:
+        yield from _candidates(op,text,start,budget)
+    except RecursionError as exc:
+        raise NormalizationResourceError("IR recursion limit") from exc
 
 
 def fullmatch(op,text,budget=None):

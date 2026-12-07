@@ -585,3 +585,16 @@ A rule whose witness never matches is not positively qualified.
 The dependency frontier remains structural prioritisation, not a
 guarantee of additional executable coverage. No new optimisation,
 production change, dependency or budget increase. Qualification pending.
+
+
+The public candidate-stream boundary also translates a host
+RecursionError into NormalizationResourceError, including for directly
+constructed IR outside the compiler bound. Internal recursion uses the
+same evaluator without adding wrapper frames or charging extra work.
+Add a bounded stack-limit regression and post-error recovery check.
+The integrated qualification script now actually runs its existing
+unittest class before the family/census/benchmark sequence; the class
+was previously defined but not executed by either discovery or the
+script's main block. Native coverage classification has a separate
+discovery regression for positive, negative-only, discrepant and
+zero-comparison rows. All evidence is pending CI.

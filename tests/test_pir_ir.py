@@ -144,6 +144,23 @@ class IRTests(unittest.TestCase):
             with self.subTest(source=source,text=text):
                 self.assertEqual(fullmatch(compile_one(source),text),expected)
 
+    def test_runtime_recursion_is_resource_error(self):
+        # Directly constructed IR can bypass the compiler depth bound.
+        # Lower the host limit temporarily to make the probe bounded.
+        import sys
+        from pir_ir import Op
+        op=Op("set",frozenset(b"a"))
+        for _ in range(500):
+            op=Op("choice",children=(op,))
+        previous=sys.getrecursionlimit()
+        try:
+            sys.setrecursionlimit(300)
+            with self.assertRaisesRegex(NormalizationResourceError,"IR recursion limit"):
+                fullmatch(op,b"a")
+        finally:
+            sys.setrecursionlimit(previous)
+        self.assertEqual(fullmatch(compile_one("a"),b"a"),())
+
     def test_bounds_and_recovery(self):
         op=compile_one("a+")
         with self.assertRaises(NormalizationResourceError):
