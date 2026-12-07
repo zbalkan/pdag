@@ -380,3 +380,21 @@ resource recovery, typed conversion, conflicts, continuation, local
 precedence and an independently expanded single-rule control.
 Qualification pending. Full grammar, representative corpus integration
 and comprehensive comparative qualification remain open.
+
+## PIR07 extension for measured grammar blockers
+
+Extend the shared/reference IR with optional compound repetition
+(maximum one, preserving participating/absent captures), nonnullable
+capture-free compound repetition using explicit frames, ASCII
+whole-subject/line/word assertions, atomic commitment and simple
+possessive quantifiers. Reject nullable loops and capture-bearing
+compound repetitions beyond one; do not infer repeated-capture history.
+Reject unqualified braced quantifier suffixes (Ruby exact-count '?'
+and braced '+' are not necessarily PCRE greediness modifiers).
+Lookaround, Unicode and remaining lexical options are still unsupported.
+Expand both actual Logstash and standalone Joni matrices via the shared
+matrix generator, with assertion, repetition and commitment probes.
+These are narrowly scoped semantic extensions rather than a general
+regex VM. Existing historical structural blocker estimates are not
+updated executable coverage; the lowering census is authoritative.
+Qualification pending.

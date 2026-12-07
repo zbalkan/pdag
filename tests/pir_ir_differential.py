@@ -25,7 +25,14 @@ def matrix():
                     "(?<x>(?<y>a*)b)","(?<x>a*)(?<y>a*)",
                     "(?<x>a*?)(?<y>a*)","(?<x>a*)(?<y>a*?)",
                     "(?<x>a|)(?<y>b*)","(?<x>[ab]+)2",
-                    r"(?<x>[\dA-F]+)",r"(?<x>[^a-z]+)"))
+                    r"(?<x>[\dA-F]+)",r"(?<x>[^a-z]+)",
+                    "(?:ab)*c","(?:a|ab)+c","(?<x>a|ab)?c",
+                    "(?<x>a)?b","(?<x>a?)?","(?<x>a?)??",
+                    "(?:ab)*?c","(?:a|ab){1,2}?c","(?:a|ab){1,2}c",
+                    "(?>a|ab)c","a++a","(?:a|ab)++c",
+                    r"\A(?<x>\w+)\b\z",r"(?<x>a)\B",
+                    r"(?<x>a)$\n^b",r"(?<x>a)\Z\n",r"(?<x>a)\n^",
+                    r"\B",r"^$"))
     subjects=tuple(bytes(chars) for n in range(4)
                    for chars in product(b"ab1 ",repeat=n))
     subjects+= (b"\n",b"\t",b"\r",b"\v",b"\f",b"\0",b"F",b"z",b"_",

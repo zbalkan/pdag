@@ -49,7 +49,7 @@ class IRTests(unittest.TestCase):
         self.assertEqual(fullmatch(op,b"12;3"),(((0,"[a][b]","int"),0,2),((1,"z","string"),3,4)))
 
     def test_reject_unsupported(self):
-        for source in ("(?i)a.b","(?x:a b)","a(?-m)b|c.d","a++","(?>a|ab)c","(?<=a)b","(?:ab)*","(?<x>a)?"):
+        for source in ("(?i)a.b","(?x:a b)","a(?-m)b|c.d","(?<=a)b","(?:a?)*","(?<x>a)+","a{2}?","a{1,2}+"):
             with self.subTest(source=source),self.assertRaises(Unsupported):
                 compile_one(source)
 
@@ -74,6 +74,24 @@ class IRTests(unittest.TestCase):
         self.assertEqual(fullmatch(Lowerer(defs).rule("R"),b"aa"),())
         self.assertIsNone(fullmatch(Lowerer(defs).rule("R"),b"a\n"))
         self.assertIsNone(fullmatch(Lowerer({"R":"."},multiline=False).rule("R"),b"\n"))
+
+    def test_bounded_repetition_assertions_commitment(self):
+        for source,text,expected in (
+            ("(?:ab)*c",b"ababc",()),
+            ("(?:a|ab)+c",b"abc",()),
+            ("(?<x>a|ab)?c",b"abc",(((0,"x","string"),0,2),)),
+            ("(?<x>a)?b",b"b",()),
+            ("(?<x>a?)?",b"",(((0,"x","string"),0,0),)),
+            (r"\A(?<x>\w+)\b\z",b"a1",(((0,"x","string"),0,2),)),
+            ("a$\n^b",b"a\nb",()),
+            (r"a\Z\n",b"a\n",()),
+            (r"a\B",b"a",None),
+            ("(?>a|ab)c",b"abc",None),
+            ("a++a",b"aaa",None),
+            ("(?:ab)*?c",b"ababc",()),
+        ):
+            with self.subTest(source=source,text=text):
+                self.assertEqual(fullmatch(compile_one(source),text),expected)
 
     def test_bounds_and_recovery(self):
         op=compile_one("a+")

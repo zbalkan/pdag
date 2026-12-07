@@ -1,8 +1,9 @@
 """PIR07 pilot: ASCII semantic IR, no graph or regex execution.
 
 A deliberately narrow executable fragment: literal, class, scan, sequence,
-ordered choice, capture, reference. Only single-character repetitions
-are lowered; compound repetition, assertions and commitment are rejected.
+ordered choice, capture, reference. Single-character scans, bounded optional groups, nonnullable capture-free
+compound repetition, ASCII assertions and atomic commitment are lowered.
+Capture-bearing repetitions beyond one and nullable compound loops are rejected.
 Raw capture occurrences are distinct from project field merge semantics.
 """
 from dataclasses import dataclass
@@ -72,6 +73,28 @@ def character(node, multiline=True):
                 i+=1
         return ASCII-mask if negate else mask
     raise Unsupported("not a supported character predicate: "+node.kind)
+
+
+def minimum_width(op):
+    if op.kind=="set":
+        return 1
+    if op.kind=="scan":
+        return op.value[1]
+    if op.kind=="assert":
+        return 0
+    if op.kind=="sequence":
+        return sum(minimum_width(c) for c in op.children)
+    if op.kind=="choice":
+        return min(minimum_width(c) for c in op.children)
+    if op.kind in ("capture","commit"):
+        return minimum_width(op.children[0])
+    if op.kind=="repeat":
+        return op.value[0]*minimum_width(op.children[0])
+    raise Unsupported("unknown minimum width")
+
+
+def has_capture(op):
+    return op.kind=="capture" or any(has_capture(c) for c in op.children)
 
 
 class Lowerer:
@@ -145,11 +168,21 @@ class Lowerer:
         if kind=="reference_capture":
             return self.capture(node.children[0].value,node.children[1].value,
                                 lambda:self.rule(node.value,multiline))
-        if kind in ("repeat_greedy","repeat_lazy"):
-            child=self.lower(node.children[0],multiline)
-            if child.kind!="set":
-                raise Unsupported("compound repetition")
+        if kind=="assertion":
+            if node.value not in ("^","$",r"\A",r"\z",r"\Z",r"\b",r"\B"):
+                raise Unsupported("unsupported assertion: "+node.value)
+            return Op("assert",node.value)
+        if kind=="atomic":
+            return Op("commit",children=(self.lower(node.children[0],multiline),))
+        if kind in ("repeat_greedy","repeat_lazy","repeat_possessive"):
             q=node.value
+            # Ruby treats certain suffixes after braces as nested
+            # quantifiers rather than PCRE-style greediness modifiers.
+            # Do not silently lower those unqualified forms.
+            if q.startswith("{") and (kind=="repeat_possessive" or
+                    (kind=="repeat_lazy" and "," not in q)):
+                raise Unsupported("unqualified braced quantifier suffix")
+            child=self.lower(node.children[0],multiline)
             if q in ("*","+","?"):
                 lo,hi={"*":(0,None),"+":(1,None),"?":(0,1)}[q]
             else:
@@ -158,7 +191,14 @@ class Lowerer:
                 hi=lo if len(bounds)==1 else int(bounds[1]) if bounds[1] else None
             if lo>100_000 or (hi is not None and (hi<lo or hi>100_000)):
                 raise Unsupported("repetition bounds")
-            return Op("scan",(child.value,lo,hi,kind=="repeat_lazy"))
+            lazy=kind=="repeat_lazy"
+            if child.kind=="set":
+                result=Op("scan",(child.value,lo,hi,lazy))
+            else:
+                if hi!=0 and hi!=1 and (minimum_width(child)==0 or has_capture(child)):
+                    raise Unsupported("nullable or capture-bearing compound repetition")
+                result=Op("repeat",(lo,hi,lazy),(child,))
+            return Op("commit",children=(result,)) if kind=="repeat_possessive" else result
         if kind in ("character_class","literal","escaped_literal","character_property",
                     "control_escape","hex_escape","dot"):
             return Op("set",character(node,multiline))
@@ -175,6 +215,48 @@ class Budget:
         if self.remaining<=0:
             raise NormalizationResourceError("IR work limit")
         self.remaining-=1
+
+
+def assertion(kind,text,start):
+    n=len(text)
+    if kind==r"\A":
+        return start==0
+    if kind==r"\z":
+        return start==n
+    if kind=="^":
+        return start==0 or (start<n and text[start-1]==10)
+    if kind=="$":
+        return start==n or text[start]==10
+    if kind==r"\Z":
+        return start==n or (start==n-1 and text[start]==10)
+    boundary=(start>0 and text[start-1] in WORD)!=(start<n and text[start] in WORD)
+    return boundary if kind==r"\b" else not boundary
+
+
+def repeated(op,text,start,budget):
+    lo,hi,lazy=op.value
+    child=op.children[0]
+
+    def remaining(count,offset):
+        return iter(()) if hi is not None and count>=hi else iter(candidates(child,text,offset,budget))
+
+    stack=[(0,start,(),remaining(0,start),False)]
+    while stack:
+        count,offset,raw,rest,entered=stack[-1]
+        if not entered:
+            stack[-1]=(count,offset,raw,rest,True)
+            budget.tick()
+            if lazy and count>=lo:
+                yield offset,raw
+        step=next(rest,None)
+        if step is not None:
+            end,inner=step
+            stack.append((count+1,end,raw+inner,remaining(count+1,end),False))
+            continue
+        if not lazy and count>=lo:
+            budget.tick()
+            yield offset,raw
+        stack.pop()
 
 
 def candidates(op,text,start,budget):
@@ -209,6 +291,15 @@ def candidates(op,text,start,budget):
             for pos in range(end,start+lo-1,-1):
                 budget.tick()
                 yield pos,()
+    elif op.kind=="assert":
+        if assertion(op.value,text,start):
+            yield start,()
+    elif op.kind=="commit":
+        first=next(candidates(op.children[0],text,start,budget),None)
+        if first is not None:
+            yield first
+    elif op.kind=="repeat":
+        yield from repeated(op,text,start,budget)
     elif op.kind=="choice":
         for child in op.children:
             yield from candidates(child,text,start,budget)
