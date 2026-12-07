@@ -53,3 +53,5 @@ jobs:
         run: python tests/pir_logstash_oracle.py
       - if: runner.os == 'Linux'
         run: python tests/pir_logstash_differential.py
+      - if: runner.os == 'Linux'
+        run: python tests/pir_native_corpus.py

@@ -433,3 +433,28 @@ Add a direct shared-commit/child regression and retain the failing
 matrix cases. Do not waive this gate. Also precompute independent
 benchmark capture bindings, as with the graph, and label the old
 structural opportunities report as a legacy-fragment estimate.
+
+## Released-gem and bundled-corpus audit
+
+Add tests/pir_native_corpus.py, running the pinned Logstash distribution
+with actual jls-grok/JRuby version checks. For each structurally lowerable
+bundled definition, register its dependency closure, execute the original
+source and compare raw named capture spans on bounded synthetic witnesses.
+Exclude unnamed capture slots from this named-only comparison; do not
+compare filter-level typed coercion. Account for all 362 definitions and
+report native compile errors and differing rules separately, with sample
+subjects. The audit includes previously unqualified syntax; mismatches
+remain blockers to broader compatibility, never counted as qualified.
+The supported-fragment generated matrix still fails on any mismatch.
+Additional exploratory lexical probes record the actual installed gem's
+compile source location, reference regexp if exposed, options/encoding,
+inline and escaped references, identifiers, native group syntax,
+unknown conversions, repeated/duplicate captures, braced quantifiers,
+class escapes and Unicode. Do not silently adopt new source or extraction
+semantics from the observations.
+
+Run 47897437746 (CI #109) independently passed all three platforms,
+198 discovery tests per OS and the prior 54,693-case Logstash matrix.
+CI #111 inherited the generated-child interning failure of #110.
+The factory correction and integrated/extended qualification remain
+pending. Production remains unchanged.

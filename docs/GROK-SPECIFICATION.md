@@ -80,3 +80,15 @@ record the pulled image ID. No production dependency is introduced.
 ## Executed integration evidence
 
 [Run 47737480980](https://github.com/zbalkan/pdag/actions/runs/47737480980) passed the 23 filter probes. Default dot matches newline; scoped -m rejects newline. The tested Unicode shorthand word/digit expressions reject their non-ASCII subjects, explicit letter property accepts. With keep_empty_captures true, absent capture emits null and participating empty emits an empty string. Duplicate named string captures emit an array. Integer conversion of 12abc yields 12, abc yields 0; float conversion of 12.5x yields 12.5. Nested fields and unnamed references behave as expected. Actual installed jls-grok and JRuby version/encoding inspection and complete lexical qualification remain outstanding. Image ID sha256:b2f98a97cac7105b5f70c0f9de975325ebb6857047400537962dac20f2cd2a74 is recorded, not a manifest digest.
+
+## Procedural compiler qualification extension
+
+The research IR now investigates bounded compound repetition, ASCII
+assertions and atomic commitment. Exact-count braced '?' and braced '+'
+suffixes are explicitly unqualified rather than treated as PCRE modifiers.
+The released-gem corpus audit records actual named capture spans for
+lowerable bundled definitions and explicit native errors/differences.
+It also probes lexical grammar and options. Its results must be assessed
+before claiming wider Logstash compatibility; only the separately gated
+matrix establishes tested-fragment equivalence. Unicode, full grammar
+and repeated capture history remain outstanding.
