@@ -37,7 +37,7 @@ def compile_supported(definitions, names):
     for name in sorted(names):
         try:
             supported[name] = compile_rules(definitions, (name,))
-        except (Unsupported, ValueError) as exc:
+        except Unsupported as exc:
             unsupported[name] = str(exc)
     return supported, unsupported
 
@@ -349,6 +349,15 @@ def benchmark():
 
 
 class IntegratedQualificationTests(unittest.TestCase):
+    def test_unexpected_compile_error_propagates(self):
+        from unittest.mock import patch
+        with patch(__name__+".compile_rules",side_effect=ValueError("compiler defect")):
+            with self.assertRaisesRegex(ValueError,"compiler defect"):
+                compile_supported({"R":"a"},("R",))
+        supported,unsupported=compile_supported({"R":"%{D:bad field}","D":"a"},("R",))
+        self.assertFalse(supported)
+        self.assertIn("unsupported extraction field",unsupported["R"])
+
     def test_dependency_blockers(self):
         rows = {name: {"references": refs, "source": name, "parsed": True}
                 for name, refs in {"A": [], "B": ["A"], "C": ["B"],

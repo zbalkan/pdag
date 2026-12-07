@@ -85,6 +85,37 @@ class CandidateGraphTests(unittest.TestCase):
                     self.assertEqual(list(matches(graph,subject,full=False)),expected,
                                      (source,subject))
 
+    def test_linear_capture_storage(self):
+        # Trace runtime allocations only, with the input and graph
+        # already built. A broad ratio distinguishes linear retained
+        # storage from the previous quadratic tuple-prefix copies.
+        import tracemalloc
+        from pir_ir import Op
+
+        def peak(count, use_graph):
+            atom=Op("set",frozenset(b"a"))
+            parts=tuple(Op("capture",(i,"x","string"),(atom,)) for i in range(count))
+            op=Op("sequence",children=parts)
+            graph=compile_paths({"R":path(op)})
+            subject=b"a"*count
+            tracemalloc.start()
+            try:
+                if use_graph:
+                    result=fullmatch(graph,subject)[1]
+                else:
+                    result=reference(op,subject)
+                _, high=tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+            self.assertEqual(len(result),count)
+            self.assertEqual(result[-1],((count-1,"x","string"),count-1,count))
+            return high
+
+        for use_graph in (False,True):
+            small=peak(1024,use_graph)
+            large=peak(2048,use_graph)
+            self.assertLess(large,3.2*small,(use_graph,small,large))
+
     def test_single_rule_matrix(self):
         sources,subjects = matrix()
         for source in sources:

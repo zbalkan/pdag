@@ -22,6 +22,11 @@ LEXICAL=(
     ("inline", "%{PIR_TMP=abc}", {}, ["abc","x"]),
     ("inline_named", "%{PIR_TMP:x=abc}", {}, ["abc","x"]),
     ("escaped_ref", r"\%{PIR_D}", {"PIR_D":"."}, ["%{PIR_D}","a","%a"]),
+    ("class_ref", "[%{PIR_D}]", {"PIR_D":"a"}, ["a","D","(",")","%","{","}"]),
+    ("class_capture_ref", "[%{PIR_D:x}]", {"PIR_D":"a"}, ["a","D","x",":"]),
+    ("comment_ref", "(?#%{PIR_D})a", {"PIR_D":"b"}, ["a","ba","b"]),
+    ("escaped_class_ref", r"[\%{PIR_D}]", {"PIR_D":"a"}, ["a","D","%"]),
+    ("double_escape_ref", r"\\%{PIR_D}", {"PIR_D":"a"}, ["\\a","a","%"]),
     ("underscore", "%{PIR_A_B:x}", {"PIR_A_B":"a"}, ["a"]),
     ("hyphen", "%{PIR-A:x}", {"PIR-A":"a"}, ["a"]),
     ("native_python", "(?P<x>a)", {}, ["a"]),
@@ -54,6 +59,7 @@ def filter(event)
     grok=Grok.new
     event.get("definitions").each { |name,body| grok.add_pattern(name,body) }
     grok.compile("\\A(?:" + event.get("pattern") + ")\\z", true)
+    event.set("native_compiled",true)
     profiles=[]
     results=event.get("subjects").map do |subject|
       match=grok.execute(subject)
@@ -145,6 +151,8 @@ def run():
     examples=[]
     lexical=[]
     compared=0
+    native_compiled=set()
+    coverage={}
     metadata={}
     for line in proc.stdout.splitlines():
         try:
@@ -167,15 +175,25 @@ def run():
                             "subjects":req["subjects"],"results":event.get("results"),
                             "error":event.get("native_error"),"profiles":event.get("profiles")})
             continue
+        if event.get("native_compiled") is True:
+            native_compiled.add(req["name"])
         if "native_error" in event:
             errors[req["name"]]=event["native_error"][:500]
             continue
+        if req["name"] not in native_compiled:
+            raise AssertionError(("missing compile confirmation",req["name"]))
         actual=event["results"]
         if len(actual)!=len(expected[i]):
             raise AssertionError(("missing results",i,len(actual)))
+        row={"compared":len(actual),"positive_agreements":0,
+             "negative_agreements":0,"mismatches":0}
+        coverage[req["name"]]=row
         for j,(a,e) in enumerate(zip(actual,expected[i])):
             compared+=1
-            if a!=e:
+            if a==e:
+                row["positive_agreements" if a is not None else "negative_agreements"]+=1
+            else:
+                row["mismatches"]+=1
                 mismatch_count+=1
                 mismatched_rules.add(req["name"])
                 if len(examples)<40:
@@ -184,12 +202,20 @@ def run():
                                      "native":a,"ir":e})
     if len(seen)!=len(requests):
         raise AssertionError(("missing events",len(seen),len(requests),proc.stderr[-4000:]))
+    clean={name: row for name,row in coverage.items() if not row["mismatches"]}
+    positive=sorted(name for name,row in clean.items() if row["positive_agreements"])
+    negative_only=sorted(name for name,row in clean.items()
+                         if not row["positive_agreements"] and row["negative_agreements"])
     print("PIR_NATIVE_CORPUS "+json.dumps({
         "definitions":len(defs),"lowered":len(expected)+len(resource_limited),
         "not_lowered":len(skipped),"resource_limited":resource_limited,
         "native_errors":errors,"compared":compared,"mismatch_count":mismatch_count,
         "mismatched_rules":sorted(mismatched_rules),"examples":examples,
-        "zero_observed_discrepancy_rules":len(expected)-len(errors)-len(mismatched_rules),
+        "native_compiled_rules":len(native_compiled),
+        "zero_observed_discrepancy_rules":len(clean),
+        "positive_agreement_rules":len(positive),
+        "negative_only_agreement_rules":len(negative_only),
+        "negative_only_definitions":negative_only,"per_rule_coverage":coverage,
         "runtime":metadata,"lexical":sorted(lexical,key=lambda x:x["name"])},
         ensure_ascii=True,sort_keys=True),flush=True)
     # This corpus and lexical audit includes unqualified syntax. Its

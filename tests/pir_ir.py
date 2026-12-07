@@ -18,6 +18,9 @@ SPACE = frozenset(b" \t\r\n\v\f")
 HEX = DIGIT | frozenset(b"abcdefABCDEF")
 PROPERTIES = {"d":DIGIT,"w":WORD,"s":SPACE,"h":HEX}
 CONTROL = {"t":9,"n":10,"r":13,"f":12,"a":7,"e":27}
+# A combined syntax/reference nesting ceiling, independent of the
+# existing reference count and expanded-node limits.
+MAX_LOWER_DEPTH = 160
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +142,9 @@ class Lowerer:
         self.serial = 0
         self.active = []
         self.remaining = 100_000
+        self._lower_depth = 0
+        self._lower_peaks = []
+        self._last_lower_height = 0
 
     def make(self, kind, value=None, children=()):
         return Op(kind,value,children)
@@ -154,9 +160,19 @@ class Lowerer:
         if name not in self.definitions:
             raise Unsupported("unknown reference")
         self.active.append(name)
+        start = self._lower_depth
+        self._lower_peaks.append(start)
         try:
             return self.lower(self.tree(name), multiline)
+        except RecursionError as exc:
+            # Also fail closed if an embedding application provides a
+            # smaller interpreter stack than the normal Python limit.
+            raise Unsupported("interpreter recursion limit during lowering") from exc
         finally:
+            peak = self._lower_peaks.pop()
+            self._last_lower_height = peak - start
+            if self._lower_peaks:
+                self._lower_peaks[-1] = max(self._lower_peaks[-1], peak)
             self.active.pop()
 
     def capture(self, field, conversion, child_factory):
@@ -173,6 +189,17 @@ class Lowerer:
         return value == "m"
 
     def lower(self,node,multiline):
+        if self._lower_depth >= MAX_LOWER_DEPTH:
+            raise Unsupported("combined lowering depth limit")
+        self._lower_depth += 1
+        if self._lower_peaks:
+            self._lower_peaks[-1] = max(self._lower_peaks[-1], self._lower_depth)
+        try:
+            return self._lower(node,multiline)
+        finally:
+            self._lower_depth -= 1
+
+    def _lower(self,node,multiline):
         self.remaining -= 1
         if self.remaining<0:
             raise Unsupported("lowering size budget")
@@ -370,19 +397,23 @@ def candidates(op,text,start,budget):
         if not op.children:
             yield start,()
             return
-        stack=[(0,(),iter(candidates(op.children[0],text,start,budget)))]
+        # The list belongs to this generator invocation. Each frame owns
+        # only a rollback checkpoint; snapshots escape only at yields.
+        joined=[]
+        stack=[(0,0,iter(candidates(op.children[0],text,start,budget)))]
         while stack:
-            index,prior,remaining=stack[-1]
+            index,checkpoint,remaining=stack[-1]
+            del joined[checkpoint:]
             step=next(remaining,None)
             if step is None:
                 stack.pop()
                 continue
             end,raw=step
-            joined=prior+raw
+            joined.extend(raw)
             if index+1==len(op.children):
-                yield end,joined
+                yield end,tuple(joined)
             else:
-                stack.append((index+1,joined,iter(candidates(op.children[index+1],text,end,budget))))
+                stack.append((index+1,len(joined),iter(candidates(op.children[index+1],text,end,budget))))
     else:
         raise ValueError("Invalid IR operation")
 

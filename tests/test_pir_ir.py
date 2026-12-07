@@ -43,6 +43,31 @@ class IRTests(unittest.TestCase):
             with self.subTest(source=source), self.assertRaises(Unsupported):
                 compile_one(source)
 
+    def test_contextual_grok_references_rejected(self):
+        for source in ("[%{D}]", "[%{D:x}]", "(?#%{D})a",
+                       r"\%{D}", r"[\%{D}]"):
+            with self.subTest(source=source), self.assertRaises(Unsupported):
+                Lowerer({"D":"a","R":source}).rule("R")
+        self.assertEqual(fullmatch(Lowerer({"D":"a","R":"%{D}"}).rule("R"),b"a"),())
+
+    def test_combined_depth_and_recovery(self):
+        defs={"R":"(?:"*40+"%{D}"+")"*40,
+              "D":"(?:"*40+"a"+")"*40,"A":"a"}
+        lowerer=Lowerer(defs)
+        with self.assertRaisesRegex(Unsupported,"combined lowering depth"):
+            lowerer.rule("R")
+        self.assertEqual(lowerer.active,[])
+        self.assertEqual(lowerer._lower_depth,0)
+        self.assertEqual(fullmatch(lowerer.rule("A"),b"a"),())
+
+    def test_capture_sequence_rollback(self):
+        op=compile_one("(?<x>a|ab)(?<y>b|c)")
+        self.assertEqual(list(candidates(op,b"abc",0,Budget())),[
+            (2,(((0,"x","string"),0,1),((1,"y","string"),1,2))),
+            (3,(((0,"x","string"),0,2),((1,"y","string"),2,3)))])
+        self.assertEqual(fullmatch(op,b"abc"),(
+            ((0,"x","string"),0,2),((1,"y","string"),2,3)))
+
     def test_scanner_continuations(self):
         for source,text,expected in (
             (r"(?<x>[0-9]+)2",b"12",(0,1)),

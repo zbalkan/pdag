@@ -546,3 +546,42 @@ well as the two invalid syntaxes; pinned Joni/Logstash qualification
 remains mandatory. Expand exhaustive ASCII unit checks and the shared
 native differential matrix with the actual UNIXPATH form. Do not claim
 additional executable coverage before the census. No production changes.
+
+
+## CR02–CR06 correctness review corrections
+
+Retain the REG05 edge-major traversal and raw capture order, but use an
+invocation-local list and frame checkpoints in graph traversal and IR
+sequence evaluation. Roll back on exhaustion or before trying the next
+candidate; expose only immutable tuple snapshots at yields. Flat paths
+with n capture occurrences no longer retain n distinct prefix tuples.
+Nested composites and yielded candidate snapshots still have costs.
+No work-budget change; resource and candidate ordering regressions and
+a traced runtime allocation scaling control (1024/2048 captures) are
+included.
+
+Reject any textual Grok reference opener not consumed as an ordinary
+reference atom. This conservative policy includes class/comment/escape
+contexts; do not pretend that regex-first parsing implements textual
+Grok expansion in these contexts. The actual pinned native lexical
+audit now probes these cases, including double escaping. No new
+expansion semantics are inferred before those observations.
+
+Bound combined lowering nesting at 160 active AST lowering frames,
+in addition to existing per-definition syntax, reference-depth and
+expanded-node limits. The compiled-definition cache records relative
+maximum lowering height and enforces the same limit on hits.
+Convert interpreter recursion during lowering to explicit Unsupported;
+test uncached and prewarmed combined-depth rejection and recovery.
+This is a research compiler bound, not an unrestricted regex VM.
+
+Classify only Unsupported as an expected lowering rejection in the
+integrated census; convert invalid extraction fields at their precise
+validation boundary and let unexpected ValueError propagate.
+Report native-compiled definitions and per-definition positive,
+negative and discrepant comparisons separately; the zero-discrepancy
+count is split into positive-agreement and negative-only definitions.
+A rule whose witness never matches is not positively qualified.
+The dependency frontier remains structural prioritisation, not a
+guarantee of additional executable coverage. No new optimisation,
+production change, dependency or budget increase. Qualification pending.

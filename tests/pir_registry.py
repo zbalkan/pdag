@@ -9,7 +9,7 @@ expansion-size and reference-depth checks retained at every call site.
 from types import MappingProxyType
 
 from pir_inventory import Unsupported
-from pir_ir import Lowerer
+from pir_ir import Lowerer, MAX_LOWER_DEPTH
 
 
 class DescriptorPool:
@@ -59,12 +59,17 @@ class InterningLowerer(Lowerer):
         key = (name, multiline)
         cached = self._compiled_base.get(key)
         if cached is not None:
-            op, cost, depth = cached
+            op, cost, depth, height = cached
             # The definition namespace is immutable and cached definitions
             # completed all dependency checks before publication. Cyclic
             # dependencies cannot be hidden by a successful cached entry.
             if len(self.active)+depth>64:
                 raise Unsupported("reference cycle or depth")
+            if self._lower_depth + height > MAX_LOWER_DEPTH:
+                raise Unsupported("combined lowering depth limit")
+            if self._lower_peaks:
+                self._lower_peaks[-1] = max(self._lower_peaks[-1], self._lower_depth + height)
+            self._last_lower_height = height
             if cost>self.remaining:
                 self.remaining=-1
                 raise Unsupported("lowering size budget")
@@ -80,7 +85,7 @@ class InterningLowerer(Lowerer):
             # Capture-bearing definitions require occurrence-local slot
             # allocation; never reuse their whole compiled descriptor by name.
             if self.serial==serial:
-                self._compiled_base[key]=(op,before-self.remaining,depth)
+                self._compiled_base[key]=(op,before-self.remaining,depth,self._last_lower_height)
         if self._depths:
             self._depths[-1]=max(self._depths[-1],depth+1)
         return op

@@ -71,13 +71,18 @@ def matches(nodes, text, start=0, *, full=True, budget=None, single_endpoint=fro
     if not 0 <= start <= len(text):
         raise ValueError("Invalid offset")
     budget = Budget() if budget is None else budget
-    stack = [(0, start, (), iter(steps(nodes, 0, text, start, budget, single_endpoint)))]
+    # One invocation-local capture list; frames retain only the length
+    # before their incoming edge. Yield immutable snapshots to callers.
+    raw = []
+    stack = [(0, start, 0, iter(steps(nodes, 0, text, start, budget, single_endpoint)))]
     while stack:
-        node, offset, raw, remaining = stack[-1]
+        node, offset, checkpoint, remaining = stack[-1]
         step = next(remaining, None)
         if step is not None:
             target, end, inner = step
-            stack.append((target, end, raw + inner,
+            before = len(raw)
+            raw.extend(inner)
+            stack.append((target, end, before,
                           iter(steps(nodes, target, text, end, budget, single_endpoint))))
             continue
         if not full or offset == len(text):
@@ -85,6 +90,7 @@ def matches(nodes, text, start=0, *, full=True, budget=None, single_endpoint=fro
                 budget.tick()
                 yield name, offset, tuple(sorted(raw))
         stack.pop()
+        del raw[checkpoint:]
 
 
 def fullmatch(nodes, text, budget=None):

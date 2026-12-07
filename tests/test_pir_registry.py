@@ -87,6 +87,18 @@ class SharedDescriptorTests(unittest.TestCase):
         with self.assertRaises(Unsupported):
             lowerer.rule("D0")  # 65 definitions even if D1 is cached
 
+    def test_cached_combined_depth_limit(self):
+        defs={"R":"(?:"*40+"%{D}"+")"*40,
+              "D":"(?:"*40+"a"+")"*40,"A":"a"}
+        lowerer=InterningLowerer(defs)
+        lowerer.rule("D")
+        self.assertIn(("D",True),lowerer._compiled_base)
+        with self.assertRaisesRegex(Unsupported,"combined lowering depth"):
+            lowerer.rule("R")
+        self.assertEqual(lowerer.active,[])
+        self.assertEqual(lowerer._lower_depth,0)
+        self.assertEqual(fullmatch(lowerer.rule("A"),b"a"),())
+
     def test_commit_wrapper_interns_generated_child(self):
         lowerer=InterningLowerer({"R":"a++a++"})
         root=lowerer.rule("R")

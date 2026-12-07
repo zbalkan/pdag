@@ -121,7 +121,11 @@ def capture_bindings(op):
             serial, field, conversion = node.value
             if conversion not in ("string", "int", "float"):
                 raise Unsupported("unsupported conversion: " + conversion)
-            result[serial] = (_field_path(field), conversion)
+            try:
+                path = _field_path(field)
+            except ValueError as exc:
+                raise Unsupported("unsupported extraction field: " + field) from exc
+            result[serial] = (path, conversion)
         pending.extend(node.children)
     return MappingProxyType(result)
 
