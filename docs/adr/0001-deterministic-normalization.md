@@ -1,12 +1,12 @@
 # PDAG — Architecture and engineering decisions
 
-Status: accepted design; production implementation incomplete. Last reviewed 2026-12-04.
+Status: accepted existing production contract; C00–C09 qualified in their documented scope. Architectural direction for replacement research reviewed and approved 2026-12-08 in [ADR-0003](0003-pdag-architectural-fidelity.md). No production migration is authorized.
 Repository: [zbalkan/pdag](https://github.com/zbalkan/pdag). Development: `feat/deterministic-normalization`.
 Implementation status, remaining work and historical evidence: [Roadmap](../../ROADMAP.md).
 
 ## Purpose
 
-Build a Grok-compatible log normalization engine that extracts structured records, inspired by liblognorm v2's classical parse DAG. Replicate the abstract graph, compatible motif-prefix sharing and priority-ordered depth-first traversal, not the C implementation or procedural parser catalogue. Grok definitions supply all motifs; there are no privileged built-in domain types. Retain PCRE2 and the existing base/complex classification concept. A prefix trie is a sufficient initial DAG. General reconvergence, disconnected custom-type components and the Turbo VM are not requirements.
+Build a Grok-compatible log normalization engine that extracts structured records, inspired by liblognorm v2's classical parse DAG. Replicate the abstract graph, compatible motif-prefix sharing and priority-ordered depth-first traversal, not the C implementation or procedural parser catalogue. Grok definitions supply all motifs; there are no privileged built-in domain types. Retain PCRE2 and the existing base/complex classification concept. A prefix trie is sufficient for the existing runtime. ADR-0003 permits compiler-proven alternative joins and investigation of resumable executable subgraphs for replacement research. General graph minimization, disconnected custom-type components and TurboVM replication are not requirements.
 
 ## Accepted decisions
 
@@ -42,7 +42,7 @@ The graph contains parsing-state nodes, ordered executable edges, integer destin
 
 At each node, visit edges in prepared order. For each native candidate, validate its endpoint (current offset <= end <= subject length), convert only required captures, and explore the destination with candidate-local assignments. If the continuation fails, native matching may resume. After all outgoing alternatives fail, accept the current node only if it is terminal, all input is consumed and the record is valid. An empty record is success, distinct from no-match. Failed paths must not leak extraction state. Preserve absent versus empty fields, typed equality and deterministic rule identity. Use immutable assignment tuples as the baseline.
 
-Original-subject offsets preserve lookbehind and boundaries, but are insufficient by themselves: match-start assertions such as `\G`, option scopes, capture dependencies and atomic/possessive behaviour can constrain decomposition. Equal endpoints may carry different assignments. Qualify candidate ordering and extraction, not just match language. Native continuation callbacks are the preferred experimental implementation; interpreted mode is qualified only in tested scope. Nested JIT remains unqualified. The graph depth bound does not bound candidate count, native matching work or nested component depth. Separate native and application resource budgets and propagate distinct failures. Acyclicity alone does not establish linear normalization time.
+Original-subject offsets preserve lookbehind and boundaries, but are insufficient by themselves: match-start assertions such as `\G`, option scopes, capture dependencies and atomic/possessive behaviour can constrain decomposition. Equal endpoints may carry different assignments. Qualify candidate ordering and extraction, not just match language. Native continuation callbacks are the preferred experimental implementation; interpreted mode is qualified only in tested scope. Nested JIT remains unqualified. The graph depth bound does not bound candidate count, native matching work or nested component depth. Separate native and application resource budgets and propagate distinct failures. Acyclicity alone does not establish linear normalization time. ADR-0003 FD05 accepts terminal-only conversion as the replacement research direction, including the deliberate change in resource-error timing; this paragraph describes the existing eager-conversion runtime until a qualified migration is accepted.
 
 ## Supported syntax and qualification boundary
 

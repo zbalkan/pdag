@@ -5,6 +5,11 @@ typed records through a shared, immutable parse graph with deterministic local
 motif precedence and native PCRE2 continuations. It does not globally rank whole
 rules by first-match order.
 
+The [architectural fidelity record](docs/adr/0003-pdag-architectural-fidelity.md)
+separates the classical liblognorm reference, current production contract,
+and approved replacement research direction. Experimental implementations
+are not the public runtime.
+
 ## Requirements
 
 Python 3.13 (qualified on Linux, Windows and macOS) and the pinned dependency

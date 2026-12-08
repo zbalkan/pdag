@@ -1,6 +1,6 @@
 # Procedural IR research (PIR)
 
-Status: research only; ADR-0001 remains the accepted production contract. Baseline c2b5d894405919f5787516f995eab785a2933482. The revised question is whether Grok can be a frontend for a compiled procedural PDAG, not whether a regex-backed dispatcher can be optimized. Preserve E01–E22 and both alternative branches as comparative controls.
+Status: research only; ADR-0001 remains the accepted production contract. [ADR-0003](adr/0003-pdag-architectural-fidelity.md) records the approved fidelity invariants, deviation register and research decisions as of 2026-12-08; historical checkpoints below retain their original scope. Baseline c2b5d894405919f5787516f995eab785a2933482. The revised question is whether Grok can be a frontend for a compiled procedural PDAG, not whether a regex-backed dispatcher can be optimized. Preserve E01–E22 and both alternative branches as comparative controls.
 
 ## Phase I: procedural replication
 
@@ -620,3 +620,16 @@ quotes and distinguish char-sep from char-to. Keep IPv6 out of this
 extension: the native scanner is not an ordinary RFC address validator.
 Native execution remains blocked; no exclusions or new oracle-generated
 goldens are asserted without that evidence.
+
+## Architectural checkpoint — 2026-12-08
+
+Native Sagan execution has since succeeded in CI 48032597126 attempt 3.
+See ADR-0003 for the exact results, isolated-rule scope, outstanding
+inventory/lowering failure and approved FD01–FD08 decisions. Earlier
+statements about blocked native execution describe prior checkpoints.
+Terminal-only conversion is accepted for replacement research (FD05);
+sibling-local precedence remains conditional (FD04). Reusable components,
+explicit alternative joins, safe literal compression and Unicode
+representation comparisons are approved research directions, not completed
+implementations. Backend selection is deferred. No fixture exclusions or
+production changes were made at this architectural checkpoint.
