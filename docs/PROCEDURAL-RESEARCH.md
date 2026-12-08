@@ -740,3 +740,14 @@ inputs, one subject per request. Compare syntactic spans independently
 of typed conversion. Native errors and procedural exhaustion are
 inconclusive, not agreements. Fail on completed disagreement, report
 all outcomes; no budget increases or production changes. Pending CI.
+
+CI 48150055490 at 3f36cd7 passed all four jobs. The pinned Grok oracle
+rejected all eight exact inputs; the sequence-only whole-expression IR
+completed two (CloudFront 77 bytes and ZEEK_HTTP), both agreeing, and
+exhausted six. Prior graph-based typed comparisons recovered all eight.
+Do not conflate these execution boundaries. Extend the same released
+Grok comparison to the first syntactic graph root acceptance, including
+raw slots rather than typed records, using both sequence and graph
+failure reuse. Report each variant separately, retaining inconclusive
+outcomes. A repeated conflicting capture is a syntactic match even if
+materialization rejects it. No change to production or resource limits.

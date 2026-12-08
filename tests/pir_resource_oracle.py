@@ -13,13 +13,38 @@ from unittest.mock import patch
 import pir_ir
 from pir_inventory import load, inventory
 from pir_ir import Lowerer
-from pir_ir_differential import spans
+from pir_ir_differential import spans, capture_count
+from pir_compiled import compile_rules
 from pir_native_corpus import RUBY, CONFIG, IMAGE
-from pir_sequence_experiment import failed_sequence
+from pir_sequence_experiment import failed_sequence, failed_graph
 from search_budget import NormalizationResourceError
 from test_production_family import family_cases
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def graph_spans(compiled, name, text):
+    # First syntactic root acceptance, without typed materialization.
+    with patch.object(pir_ir, "_candidates", failed_sequence):
+        result = next(failed_graph(compiled.nodes, text), None)
+    if result is None:
+        return None
+    rule, end, raw = result
+    if rule != name or end != len(text):
+        raise AssertionError(("unexpected root acceptance", rule, end))
+    out = [0, end] + [-1, -1] * capture_count(compiled.roots[name])
+    for (serial, _, _), start, stop in raw:
+        out[2+2*serial:4+2*serial] = [start, stop]
+    return out
+
+
+def evaluate(run):
+    try:
+        result = run()
+    except NormalizationResourceError as exc:
+        return {"status": "resource", "error": str(exc)}
+    return {"status": "rejected" if result is None else "accepted",
+            "spans": result}
 
 
 def requests_for_cases(definitions, rows, cases):
@@ -39,13 +64,10 @@ def requests_for_cases(definitions, rows, cases):
                          "subjects": [text.decode("ascii")]})
         op = Lowerer(definitions).rule(name)
         with patch.object(pir_ir, "_candidates", failed_sequence):
-            try:
-                result = spans(op, text)
-            except NormalizationResourceError as exc:
-                expected[i] = {"status": "resource", "error": str(exc)}
-            else:
-                expected[i] = {"status": "rejected" if result is None else "accepted",
-                               "spans": result}
+            ir = evaluate(lambda: spans(op, text))
+        compiled = compile_rules(definitions, (name,))
+        graph = evaluate(lambda: graph_spans(compiled, name, text))
+        expected[i] = {"ir": ir, "graph": graph}
     return requests, expected
 
 
@@ -72,12 +94,13 @@ def compare_events(requests, expected, stdout):
             result = event["results"][0]
             native = {"status": "rejected" if result is None else "accepted",
                       "spans": result}
-        procedural = expected[i]
-        comparable = native["status"] != "error" and procedural["status"] != "resource"
-        agreement = native == procedural if comparable else None
+        variants = expected[i]
+        agreements = {name: native == outcome
+                      if native["status"] != "error" and outcome["status"] != "resource"
+                      else None for name, outcome in variants.items()}
         report.append({"probe_id": i, "rule": requests[i]["name"],
                        "subject_hex": requests[i]["subjects"][0].encode("ascii").hex(),
-                       "native": native, "procedural": procedural, "agreement": agreement})
+                       "native": native, "variants": variants, "agreements": agreements})
     if len(seen) != len(requests):
         raise AssertionError(("missing oracle events", len(seen), len(requests)))
     return sorted(report, key=lambda row: row["probe_id"])
@@ -109,7 +132,7 @@ def main():
         raise RuntimeError((proc.returncode, proc.stderr[-6000:]))
     report = compare_events(requests, expected, proc.stdout)
     print("PIR_RESOURCE_ORACLE "+json.dumps(report, sort_keys=True), flush=True)
-    if any(row["agreement"] is False for row in report):
+    if any(value is False for row in report for value in row["agreements"].values()):
         raise AssertionError("Recovered resource case differs from pinned Grok")
 
 
