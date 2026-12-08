@@ -644,3 +644,25 @@ same validation boundary. Keep the original lexical-island assertion;
 verify exact contextual offsets, repeated/transitive rejection and recovery.
 No broader Grok expansion support is claimed. This is the correction for
 CI 48032597126 attempt 3; full requalification remains pending.
+
+## R03 — observed resource amplification (2026-12-08)
+
+CI 48051525919 at 769bb18 passed all four jobs, 217 discovery tests per OS,
+61,803 Logstash matrix comparisons without discrepancies, and 2,816 native
+corpus comparisons across 300 positively agreeing definitions. 305/362
+lowered; five definitions exhausted work during witness evaluation. All
+eight Zeek/Bro entrypoints lower; 47/50 integrated subjects checked, two
+non-ASCII and one resource-limited. Independent PCRE2 family comparison
+383 pairs, zero ordinary discrepancies, one resource outcome divergence.
+Sagan repeated 61,350 isolated comparisons without discrepancies.
+
+Pin the seven actual integrated corpus exhaustion inputs and the family
+case identity. Compare owned IR, interned IR, ordinary graph and optional
+specialized graph under identical existing 100,000-work limits. Report
+operation entries, yields, repeated descriptor/offset visits and distinct
+states, plus controlled ambiguous rejection scaling. Instrumentation is
+single-threaded and diagnostic only, not a timing benchmark. A repeated
+operation/offset is not necessarily a repeated continuation state or a
+safe cache key. No cache, pruning, budget increase, grammar expansion or
+production changes in this increment. Use the resulting evidence to
+choose the smallest justified FD02/FD03 experiment. Qualification pending.
