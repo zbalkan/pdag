@@ -717,3 +717,13 @@ Grok raw-span verification before adoption. Tests cover partial matches,
 nonzero offsets, capture conflicts, commitment, saturation and controlled
 ambiguous failed suffix. All changes isolated in tests; no production
 migration or general cache selected. Qualification pending.
+
+CI 48104519884 failed in the standalone sequence experiment because the
+independent PCRE2 NOOPT terminal-callout oracle itself exceeded its match
+limit. Discovery tests passed on Linux (227); Sagan job passed. Correct
+only the diagnostic boundary: known native resource exceptions remain
+inconclusive, never ordinary rejection, and unexpected errors propagate.
+Execute every procedural variant even when the oracle exhausts, compare
+completed variants mutually and against completed native outcomes, and
+report per-case native comparison eligibility. No resource limits changed.
+Recovered cases without a completed independent oracle remain unqualified.

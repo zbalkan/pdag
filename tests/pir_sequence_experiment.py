@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+import pcre2
 import pir_ir
 import pir_candidate_graph as graph
 from pir_ir import Budget
@@ -120,6 +121,21 @@ def run_variant(compiled,text,variant):
                 "record":record,"work":100000-budget.remaining}
 
 
+def native_outcome(oracle, text):
+    try:
+        record = oracle.first_valid_record(text)
+    except NormalizationResourceError as exc:
+        return {"status": "resource", "error": str(exc)}
+    except pcre2.LibraryError as exc:
+        # Only known native resource limits are inconclusive. Unexpected
+        # library errors must still fail qualification.
+        if str(exc).lower() not in ("match limit exceeded", "depth limit exceeded",
+                                    "heap limit exceeded", "jit stack limit reached"):
+            raise
+        return {"status": "resource", "error": str(exc)}
+    return {"status": "rejected" if record is None else "accepted", "record": record}
+
+
 def main():
     definitions,_ = load(ROOT/"patterns")
     loader = RuleLoader(str(ROOT/"patterns"),False)
@@ -138,14 +154,20 @@ def main():
         compiled = compile_rules(definitions,(name,))
         native = compiler.compile_rule(name,jit=False)
         oracle = CompleteRule(native.source,native.captures,jit=False)
-        expected = oracle.first_valid_record(text.decode("ascii"))
+        native_result = native_outcome(oracle,text.decode("ascii"))
         variants = {v:run_variant(compiled,text,v) for v in ("baseline","sequence","combined")}
-        target = None if expected is None else (name,expected)
-        for v,result in variants.items():
-            if result["status"] != "resource":
-                if result["record"] != target:
-                    raise AssertionError((name,v,text.hex(),target,result))
-        rows.append({"rule":name,"subject_hex":text.hex(),"native":target,"variants":variants})
+        completed = {v:r["record"] for v,r in variants.items() if r["status"] != "resource"}
+        if completed and any(r != next(iter(completed.values())) for r in completed.values()):
+            raise AssertionError((name,text.hex(),completed))
+        if native_result["status"] != "resource":
+            expected = native_result["record"]
+            target = None if expected is None else (name,expected)
+            for v,record in completed.items():
+                if record != target:
+                    raise AssertionError((name,v,text.hex(),target,record))
+        rows.append({"rule":name,"subject_hex":text.hex(),"native":native_result,
+                     "native_compared":list(completed) if native_result["status"] != "resource" else [],
+                     "variants":variants})
     print("PIR_SEQUENCE_EXPERIMENT "+json.dumps(rows,sort_keys=True),flush=True)
 
 

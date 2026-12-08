@@ -49,3 +49,20 @@ class SequenceExperimentTests(unittest.TestCase):
         text = b"a"*8+b"!"
         with patch("pir_sequence_experiment.MAX_STATES",1):
             self.assertEqual(run_variant(compiled,text,"sequence")["status"],"rejected")
+
+    def test_native_resource_is_inconclusive(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from search_budget import NormalizationResourceError
+        from pir_sequence_experiment import native_outcome
+        import pcre2
+        for exc in (NormalizationResourceError("conversion limit"), pcre2.LibraryError(-47)):
+            oracle = SimpleNamespace(first_valid_record=Mock(side_effect=exc))
+            outcome = native_outcome(oracle,"a")
+            self.assertEqual(outcome["status"],"resource")
+            self.assertNotIn("record",outcome)
+        oracle = SimpleNamespace(first_valid_record=Mock(return_value=None))
+        self.assertEqual(native_outcome(oracle,"a"),{"status":"rejected","record":None})
+        oracle.first_valid_record.side_effect = ValueError("unexpected defect")
+        with self.assertRaisesRegex(ValueError,"unexpected defect"):
+            native_outcome(oracle,"a")
