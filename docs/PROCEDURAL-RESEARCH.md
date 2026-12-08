@@ -666,3 +666,30 @@ operation/offset is not necessarily a repeated continuation state or a
 safe cache key. No cache, pruning, budget increase, grammar expansion or
 production changes in this increment. Use the resulting evidence to
 choose the smallest justified FD02/FD03 experiment. Qualification pending.
+
+R03 results: CI 48074555652 at 1099061 passed all four jobs and 220 discovery
+ tests per platform. All eight fixed inputs exhausted all four variants.
+Ordinary graph repeated descriptor/offset visits ranged 29,160–58,430;
+ZEEK_HTTP peak visits to one pair 5,711; ZEEK_FILES 58,430 repeated versus
+253 distinct pairs. Identical counts across OS. Interning preserves work,
+not execution reuse. For (?:a|aa)+b with rejecting suffix, IR work at
+4/8/12/16 characters was 145/1075/7450/51145; graph 156/1162/8058/55324;
+both exhausted at 20. This is ambiguity inside a motif, not evidence that
+additional outer graph structure will eliminate the work.
+
+R03.4: isolated repetition continuation experiment. Only capture-free
+positive-width children qualify. Within one repeat invocation, completed
+states are keyed by offset and exact count for finite bounds, or count
+saturated at minimum for unbounded repetitions. Revisiting a completed
+state can only repeat previously emitted endpoints; preserve first
+occurrence order, not multiplicity. Commitment, greedy/lazy order and
+finite counts must remain intact. Charge lookup work, cap completed
+states at 4096 per invocation, stop inserting at saturation; no global
+cache or budget increase. This changes candidate multiplicity and
+resource timing, so it is an experimental control, not a change to
+ADR-0001 or the existing IR reference. Compare ordered distinct streams
+exhaustively on small subjects at all offsets, saturation, capture and
+commitment controls, the eight pinned inputs and scaling to 128. Compare
+ordinary exact records where both executions complete; recovered resource
+cases require independent oracle confirmation before qualification. No
+claim of resolving sequence-level ambiguity or full resource safety.
