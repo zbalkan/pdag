@@ -751,3 +751,23 @@ raw slots rather than typed records, using both sequence and graph
 failure reuse. Report each variant separately, retaining inconclusive
 outcomes. A repeated conflicting capture is a syntactic match even if
 materialization rejects it. No change to production or resource limits.
+
+## FD02 — executable component feasibility control
+
+R03.7 CI 48181912792 was still running when this independent structural
+experiment began. Do not mark the resource oracle qualified before reading
+its results. FD02 compares expanded component occurrences with shared
+immutable executable component graphs over the same interned IR. Factor
+capture-free sequence and ordered choice descriptors into separate acyclic
+components, retaining opaque capture, assertion, repetition and commitment
+boundaries. Callers resume partial component results after failed
+continuations. No global cache, reconvergent join or source compiler
+replacement. Shared component identity does not share invocation cursors.
+One work budget and explicit 64-level component depth bound; resource
+outcomes are not assumed equivalent to existing IR. Exact candidate streams
+including multiplicity, at all offsets on small inputs, plus capture scope,
+nullable branches, commitment, recovery and interleaved invocation tests.
+Measure component/node/edge counts and work/timing on selector-disjoint
+repeated complex definitions at 1/8/32/128 occurrences. This is a bounded
+post-lowering synthetic feasibility control, not a source-level solution
+or representative corpus performance qualification. No production changes.

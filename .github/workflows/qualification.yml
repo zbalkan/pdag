@@ -46,6 +46,7 @@ jobs:
       - run: python tests/pir_resource_profile.py
       - run: python tests/pir_repeat_experiment.py
       - run: python tests/pir_sequence_experiment.py
+      - run: python tests/pir_component_experiment.py
       - if: runner.os == 'Linux'
         run: sudo apt-get install -y ruby default-jre-headless default-jdk-headless libjruby-joni-java libjcodings-java
       - if: runner.os == 'Linux'
