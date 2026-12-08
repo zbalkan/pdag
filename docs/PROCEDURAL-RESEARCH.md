@@ -611,3 +611,12 @@ recognition and original combined behaviour, and compare the Phase I
 single-endpoint pilot only for explicitly supported grammar. Exclusions
 must be source-line keyed and evidence-backed; no permanent exclusions
 or complete compatibility claims before execution. See fixture README.
+
+Sagan adapter extension is based on the pinned v2.0.9 parser.c and
+samp.c, not the current upstream implementation. Add seven bounded
+single-endpoint parser candidates, literal percent and tag handling,
+with focused source-derived regressions. Preserve historical quoted-string
+quotes and distinguish char-sep from char-to. Keep IPv6 out of this
+extension: the native scanner is not an ordinary RFC address validator.
+Native execution remains blocked; no exclusions or new oracle-generated
+goldens are asserted without that evidence.

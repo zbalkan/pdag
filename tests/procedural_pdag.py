@@ -12,8 +12,12 @@ from normalization_graph import materialize
 from search_budget import NormalizationResourceError
 
 PRIORITY = {"literal": 4, "whitespace": 4, "ipv4": 4, "number": 16,
-            "component": 16, "word": 32, "char-to": 32, "rest": 255}
+            "component": 16, "word": 32, "char-to": 32, "rest": 255,
+            "char-sep": 32, "string-to": 32, "alpha": 32,
+            "quoted-string": 64, "date-iso": 8, "time-24hr": 8, "mac48": 16}
 DIGITS = b"0123456789"
+ALPHA = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+HEX = DIGITS + b"abcdefABCDEF"
 SPACE = b" \t\r\n\v\f"
 
 
@@ -26,8 +30,10 @@ class Motif:
     def __post_init__(self):
         if self.kind not in PRIORITY or not isinstance(self.arg, bytes):
             raise ValueError("Invalid parser descriptor")
-        if bool(self.arg) != (self.kind in ("literal", "char-to", "component")):
+        if bool(self.arg) != (self.kind in ("literal", "char-to", "char-sep", "string-to", "component")):
             raise ValueError("Invalid parser parameter")
+        if self.kind == "string-to" and len(self.arg) < 2:
+            raise ValueError("String-to delimiter must have at least two bytes in this pilot")
         if any(not isinstance(p, str) or not p for p in self.field):
             raise ValueError("Invalid field path")
         if not self.arg.isascii() or b"\0" in self.arg:
@@ -84,6 +90,53 @@ def endpoint(m, text, offset, work):
         return i
     if m.kind == "rest":
         return n
+    # These Sagan-driven primitives follow the classical v2.0.9 source
+    # (parser.c). In particular quoted-string retains its quotes,
+    # char-sep accepts empty values, and date-iso is not a calendar validator.
+    if m.kind == "string-to":
+        # v2.0.9 starts the delimiter search one byte after the offset.
+        for pos in range(offset+1, n-len(m.arg)+1):
+            for j, byte in enumerate(m.arg):
+                work.check()
+                if text[pos+j] != byte:
+                    break
+            else:
+                return pos
+        return None
+    if m.kind == "quoted-string":
+        if i >= n:
+            return None
+        work.check()
+        if text[i] != 34:
+            return None
+        for pos in range(i+1, n):
+            work.check()
+            if text[pos] == 34:
+                return pos+1
+        return None
+    if m.kind in ("date-iso", "time-24hr", "mac48"):
+        width = {"date-iso": 10, "time-24hr": 8, "mac48": 17}[m.kind]
+        if n-i < width:
+            return None
+        for _ in range(width):
+            work.check()
+        value = text[i:i+width]
+        if m.kind == "date-iso":
+            valid = (value[:4].isdigit() and value[4:5] == b"-"
+                     and value[5:7].isdigit() and b"01" <= value[5:7] <= b"12"
+                     and value[7:8] == b"-" and value[8:].isdigit()
+                     and b"01" <= value[8:] <= b"31")
+        elif m.kind == "time-24hr":
+            valid = (value[:2].isdigit() and b"00" <= value[:2] <= b"23"
+                     and value[2:3] == b":" and value[3:5].isdigit()
+                     and value[3:5] <= b"59" and value[5:6] == b":"
+                     and value[6:].isdigit() and value[6:] <= b"59")
+        else:
+            separator = value[2]
+            valid = (separator in b":-" and
+                     all(byte == separator if index % 3 == 2 else byte in HEX
+                         for index, byte in enumerate(value)))
+        return i+width if valid else None
     if m.kind == "ipv4":
         for octet in range(4):
             start = i
@@ -113,13 +166,17 @@ def endpoint(m, text, offset, work):
             keep = byte != 32
         elif m.kind == "whitespace":
             keep = byte in SPACE
-        elif m.kind == "char-to":
+        elif m.kind == "alpha":
+            keep = byte in ALPHA
+        elif m.kind in ("char-to", "char-sep"):
             keep = byte not in m.arg
         else:
             raise ValueError("Not a primitive parser")
         if not keep:
             break
         i += 1
+    if m.kind == "char-sep":
+        return i
     if i == offset or (m.kind == "char-to" and i == n):
         return None
     return i

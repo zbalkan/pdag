@@ -18,7 +18,9 @@ from search_budget import NormalizationResourceError
 ROOT = Path(__file__).resolve().parent / "fixtures" / "sagan"
 SOURCE = ROOT / "normalization.rulebase"
 MANIFEST = ROOT / "manifest.json"
-SIMPLE = {"word", "number", "ipv4", "rest", "whitespace", "char-to"}
+SIMPLE = {"word", "number", "ipv4", "rest", "whitespace", "char-to",
+          "char-sep", "string-to", "alpha", "quoted-string", "date-iso",
+          "time-24hr", "mac48"}
 
 
 @dataclass(frozen=True)
@@ -82,14 +84,13 @@ def fixture():
 
 
 def lower(rule):
-    """Only the previously qualified single-endpoint primitives.
+    """Source-derived classical single-endpoint primitives.
 
-    No Grok translation or assumptions about other parser types. Decline
-    unqualified escaping and duplicate fields instead of altering rules.
+    Tags are metadata and compared separately, not extraction fields.
+    New parser candidates require the live v2.0.9 differential.
+    Decline unqualified escaping and duplicate fields.
     """
     s = rule.body
-    if rule.tags:
-        raise UnsupportedPilot("tagged rule")
     parts = []
     literal = []
     names = set()
@@ -108,8 +109,9 @@ def lower(rule):
             i += 1
             continue
         if s.startswith("%%", i):
-            # Literal percent spelling is deliberately left unqualified.
-            raise UnsupportedPilot("literal percent")
+            literal.append("%")
+            i += 2
+            continue
         flush()
         end = s.find("%", i + 1)
         if end < 0:
@@ -125,17 +127,23 @@ def lower(rule):
         if name != "-":
             names.add(name)
         arg = b""
-        if kind == "char-to":
-            # Restrict to one explicit hexadecimal ASCII delimiter.
+        if kind in ("char-to", "char-sep", "string-to"):
             p = fields[2] if len(fields) == 3 else ""
-            if len(p) != 4 or not p.startswith(r"\x"):
-                raise UnsupportedPilot("char-to parameter")
-            try:
-                arg = bytes((int(p[2:], 16),))
-            except ValueError as exc:
-                raise UnsupportedPilot("char-to parameter") from exc
-            if not arg.isascii() or arg == b"\0":
-                raise UnsupportedPilot("non-ASCII or NUL delimiter")
+            if len(p) == 4 and p.startswith(r"\x"):
+                try:
+                    arg = bytes((int(p[2:], 16),))
+                except ValueError as exc:
+                    raise UnsupportedPilot(kind + " parameter") from exc
+            elif p and "\\" not in p:
+                arg = p.encode("ascii")
+            else:
+                raise UnsupportedPilot(kind + " parameter")
+            if not arg.isascii() or b"\0" in arg or b"\n" in arg or b"\r" in arg:
+                raise UnsupportedPilot("non-ASCII or control delimiter")
+            if kind in ("char-to", "char-sep") and len(arg) != 1:
+                raise UnsupportedPilot(kind + " multi-byte delimiter")
+            if kind == "string-to" and len(arg) < 2:
+                raise UnsupportedPilot("string-to single-byte delimiter")
         elif len(fields) != 2:
             raise UnsupportedPilot("unexpected parser parameter")
         parts.append(Motif(kind, arg, () if name == "-" else (name,)))
@@ -146,10 +154,14 @@ def lower(rule):
 
 def witness(path):
     examples = {"number": b"42", "word": b"alice", "ipv4": b"192.0.2.1",
-                "rest": b"example tail", "whitespace": b" "}
+                "rest": b"example tail", "whitespace": b" ", "alpha": b"Alice",
+                "quoted-string": b'"alice"', "date-iso": b"2025-01-31",
+                "time-24hr": b"12:34:56", "mac48": b"00:11:22:33:44:55",
+                "string-to": b"example "}
     return b"".join(m.arg if m.kind == "literal" else
                     next(bytes((c,)) for c in b"abc" if c not in m.arg)
-                    if m.kind == "char-to" else examples[m.kind] for m in path).decode("ascii")
+                    if m.kind in ("char-to", "char-sep") else examples[m.kind]
+                    for m in path).decode("ascii")
 
 
 def verify_packages(manifest):
@@ -170,13 +182,16 @@ def native(path, subjects):
     diagnostics = proc.stderr.decode("utf-8", errors="replace")
     if proc.returncode < 0:
         raise RuntimeError(("native process terminated", proc.returncode, diagnostics))
-    if proc.returncode or diagnostics.strip():
-        return {"returncode": proc.returncode, "diagnostics": diagnostics, "records": None}
     records = [json.loads(row) for row in proc.stdout.splitlines()]
-    if len(records) != len(subjects) or not all(isinstance(r, dict) for r in records):
+    complete = len(records) == len(subjects) and all(isinstance(r, dict) for r in records)
+    if not complete and not (proc.returncode or diagnostics.strip()):
         raise AssertionError(("Native output cardinality/type", len(records), len(subjects)))
-    return {"returncode": 0, "diagnostics": diagnostics,
-            "records": [None if "unparsed-data" in r else r for r in records]}
+    # Loader errors can coexist with usable output from other rules.
+    # Preserve complete diagnostic-bearing results, but never classify
+    # them as clean qualification or promote them to goldens.
+    return {"returncode": proc.returncode, "diagnostics": diagnostics,
+            "records": [None if "unparsed-data" in r else r for r in records]
+                       if complete else None}
 
 
 def audit(output):
@@ -187,6 +202,7 @@ def audit(output):
         golden.setdefault(case["line"], []).append(case)
     explicit = manifest["exclusions"]
     rows = []
+    golden_failures = []
     supported = {}
     positive = set()
     inputs = set(comments)
@@ -212,17 +228,20 @@ def audit(output):
             row = {"line": n, "tags": rule.tags, "explicit_exclusion": explicit.get(str(n)),
                    **result, "native_matches": [], "pilot_status": "not_compared"}
             rows.append(row)
-            if records is None:
+            if records is not None:
+                row["native_matches"] = [{"subject": s, "record": r}
+                                         for s,r in zip(inputs, records) if r is not None]
+            if records is None or result["returncode"] or result["diagnostics"].strip():
                 row["pilot_status"] = "native_diagnostic"
                 if n in golden:
-                    raise AssertionError(("Golden rule native diagnostic", n, result))
+                    golden_failures.append({"line": n, "reason": "native diagnostic", **result})
                 continue
-            row["native_matches"] = [{"subject": s, "record": r} for s, r in zip(inputs, records) if r is not None]
             if row["native_matches"]:
                 positive.add(n)
             for case in golden.get(n, []):
                 if records[inputs.index(case["subject"])] != case["record"]:
-                    raise AssertionError(("Golden native disagreement", case, records[inputs.index(case["subject"])]))
+                    golden_failures.append({"reason": "native disagreement", "case": case,
+                                            "actual": records[inputs.index(case["subject"])]})
             if str(n) in explicit:
                 row["pilot_status"] = "explicit_exclusion"
                 continue
@@ -241,6 +260,8 @@ def audit(output):
                     resources.append(subject)
                     continue
                 actual = None if value is None else value[1]
+                if actual is not None and rule.tags:
+                    actual = {**actual, "event.tags": rule.tags.split(",")}
                 if actual != expected:
                     mismatches.append({"subject": subject, "native": expected, "pilot": actual})
                 elif actual is not None:
@@ -250,7 +271,7 @@ def audit(output):
             for case in golden.get(n, []):
                 value = graph.run(case["subject"].encode("ascii"))
                 if (None if value is None else value[1]) != case["record"]:
-                    raise AssertionError(("Golden pilot disagreement", case))
+                    golden_failures.append({"reason": "pilot disagreement", "case": case})
         # The untouched original is probed separately, even if individual
         # rules have diagnostics. Do not infer rule selection from isolation.
         combined = native(SOURCE, inputs)
@@ -286,11 +307,16 @@ def audit(output):
                "pilot_discrepant_lines": [r["line"] for r in rows if r.get("mismatches")],
                "explicit_exclusions": explicit,
                "original_combined_diagnostic": combined["diagnostics"],
-               "golden_cases": len(manifest["golden"])}
+               "golden_cases": len(manifest["golden"]),
+               "golden_failures": golden_failures,
+               "pilot_unsupported": {str(r["line"]): r["reason"] for r in rows if r["pilot_status"] == "unsupported"},
+               "pilot_resource_lines": [r["line"] for r in rows if r.get("resource_limited")]}
     Path(output).write_text(json.dumps({"summary": summary, "rules": rows,
                                        "original_combined": combined, "reviewed_combined": reviewed,
                                        "subjects": inputs}, indent=2, sort_keys=True)+"\n", encoding="utf-8")
     print("SAGAN_QUALIFICATION " + json.dumps(summary, sort_keys=True), flush=True)
+    if golden_failures:
+        raise AssertionError(("Golden Sagan cases failed; see report", len(golden_failures)))
 
 
 if __name__ == "__main__":

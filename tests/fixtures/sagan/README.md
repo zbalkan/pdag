@@ -35,3 +35,14 @@ Lines 564 and 570 are suspected malformed parser declarations; no
 exclusion is assumed before native diagnostics. No output is silently
 relabelled as correct after a mismatch. The report is uploaded by CI
 and will be used to select subsequent permanent golden cases.
+
+Source-derived parser extension: char-sep, string-to (at least two
+bytes), quoted-string (including quotes in 2.0.9), alpha, date-iso
+(lexical ranges, not calendar validation), time-24hr and mac48.
+Literal %% and rule tags are supported in the isolated adapter.
+This is pending live oracle qualification, not evidence that these
+constructs already passed differential tests. IPv6, unqualified escapes
+and duplicate fields remain explicitly unsupported; they are not source
+exclusions. Native diagnostics with complete output are retained for
+inspection and never promoted to clean reference evidence. Golden
+disagreements fail after writing the report so evidence survives CI.
