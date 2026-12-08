@@ -1,0 +1,44 @@
+{
+  "repository": "https://github.com/quadrantsec/sagan-rules",
+  "revision": "3cf84bd89426855aa397ef10ebb52ff6700bddfd",
+  "source_path": "normalization.rulebase",
+  "git_blob_sha1": "67b742a78a980f64cb19202da548bca2f3071260",
+  "grammar_version": 2,
+  "active_rules": 196,
+  "reference": {
+    "repository": "https://github.com/rsyslog/liblognorm",
+    "tag": "v2.0.9",
+    "revision": "3804548e3541747bde3e82a78d2c2dcd865296dd",
+    "packages": {
+      "liblognorm-utils": "2.0.9-1",
+      "liblognorm5": "2.0.9-1"
+    },
+    "engine": "classical PDAG"
+  },
+  "exclusions": {},
+  "golden": [
+    {
+      "line": 243,
+      "subject": " Failed password for invalid user alice from 192.0.2.1 port 22 ssh2",
+      "record": {
+        "username": "alice",
+        "src-ip": "192.0.2.1",
+        "src-port": "22"
+      }
+    },
+    {
+      "line": 246,
+      "subject": " Accepted password for alice from 192.0.2.1 port 22 ssh2",
+      "record": {
+        "username": "alice",
+        "src-ip": "192.0.2.1",
+        "src-port": "22"
+      }
+    },
+    {
+      "line": 243,
+      "subject": " Failed password for invalid user alice from 256.0.2.1 port 22 ssh2",
+      "record": null
+    }
+  ]
+}

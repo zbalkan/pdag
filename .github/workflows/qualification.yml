@@ -34,7 +34,7 @@ jobs:
       - run: python tests/research_execution.py
       - run: python tests/research_procedural.py
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y liblognorm-utils
+        run: sudo apt-get update && sudo apt-get install -y liblognorm-utils=2.0.9-1 liblognorm5=2.0.9-1
       - if: runner.os == 'Linux'
         run: python tests/research_procedural.py --liblognorm
       - run: python tests/pir_inventory.py
@@ -55,3 +55,22 @@ jobs:
         run: python tests/pir_logstash_differential.py
       - if: runner.os == 'Linux'
         run: python tests/pir_native_corpus.py
+
+  sagan-oracle:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: sudo apt-get update && sudo apt-get install -y liblognorm-utils=2.0.9-1 liblognorm5=2.0.9-1
+      - run: python -m unittest discover -s tests -p test_sagan_fixture.py -v
+      - run: python tests/sagan_fixture.py --output sagan-qualification.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sagan-qualification
+          path: sagan-qualification.json
+          if-no-files-found: warn

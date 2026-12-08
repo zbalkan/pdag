@@ -598,3 +598,16 @@ was previously defined but not executed by either discovery or the
 script's main block. Native coverage classification has a separate
 discovery regression for positive, negative-only, discrepant and
 zero-comparison rows. All evidence is pending CI.
+
+
+## Sagan v2 source fixture
+
+Import the original Sagan normalization.rulebase at the revision and blob
+recorded in tests/fixtures/sagan/manifest.json. Pin the existing classical
+liblognorm reference to 2.0.9-1 rather than installing an unspecified
+Ubuntu version. Separate the native corpus audit into an independent Linux
+CI job. All 196 source rules remain intact. Qualify per-rule native
+recognition and original combined behaviour, and compare the Phase I
+single-endpoint pilot only for explicitly supported grammar. Exclusions
+must be source-line keyed and evidence-backed; no permanent exclusions
+or complete compatibility claims before execution. See fixture README.
