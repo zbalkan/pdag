@@ -693,3 +693,27 @@ commitment controls, the eight pinned inputs and scaling to 128. Compare
 ordinary exact records where both executions complete; recovered resource
 cases require independent oracle confirmation before qualification. No
 claim of resolving sequence-level ambiguity or full resource safety.
+
+R03.4 qualified in CI 48092427613 at 6ffdb09: all four jobs passed,
+223 discovery tests per OS. The eight pinned corpus inputs still exhaust
+both IR and graph with repetition collapse. Controlled graph work at
+4/8/12/16/20/32/64/128 characters is 73/137/201/265/329/521/1033/2057;
+original exhausts from 20. Preserve as a comparative control only.
+
+R03.5 investigates syntactically failed sequence suffixes and graph
+continuations. A state may be cached only after exhaustive exploration
+with zero raw candidates; incoming captures do not affect recognition
+in this IR subset. Never cache a yielded candidate that a caller or
+conversion rejects, or publish a resource failure. Key sequence state
+by occurrence index and offset inside one sequence invocation, graph
+state by node and offset inside one graph invocation. Cap each table at
+4096 entries; charge lookup work; no budget increase. Preserve exact
+ordered candidate stream including multiplicity in sequence-only variant;
+combined repetition variant retains the earlier distinct-stream contract.
+Compare all eight pinned subjects against independent PCRE2 exact typed
+records for every completed variant, and retain resource outcomes. This
+is not Logstash dialect qualification; any recovered case needs pinned
+Grok raw-span verification before adoption. Tests cover partial matches,
+nonzero offsets, capture conflicts, commitment, saturation and controlled
+ambiguous failed suffix. All changes isolated in tests; no production
+migration or general cache selected. Qualification pending.
