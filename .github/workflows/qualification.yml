@@ -58,6 +58,8 @@ jobs:
         run: python tests/pir_logstash_differential.py
       - if: runner.os == 'Linux'
         run: python tests/pir_native_corpus.py
+      - if: runner.os == 'Linux'
+        run: python tests/pir_resource_oracle.py
 
   sagan-oracle:
     runs-on: ubuntu-latest

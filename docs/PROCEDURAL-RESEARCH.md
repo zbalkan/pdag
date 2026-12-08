@@ -727,3 +727,16 @@ Execute every procedural variant even when the oracle exhausts, compare
 completed variants mutually and against completed native outcomes, and
 report per-case native comparison eligibility. No resource limits changed.
 Recovered cases without a completed independent oracle remain unqualified.
+
+CI 48117246205 at 926e0e1 passed all four jobs. Sequence-only and combined
+variants recover all eight pinned inputs as ordinary rejection; seven
+agree with PCRE2, third CloudFront input (178 bytes) remains inconclusive
+because the independent native match limit is exceeded. Sequence work:
+40683/22367/56839/3546/15725/20605/867/2070; combined:
+41729/24382/58979/3576/15670/16875/868/2071. Sequence-only is the primary
+research candidate, repetition collapse remains a separate control.
+R03.6 adds pinned released Grok raw-span comparisons for all eight exact
+inputs, one subject per request. Compare syntactic spans independently
+of typed conversion. Native errors and procedural exhaustion are
+inconclusive, not agreements. Fail on completed disagreement, report
+all outcomes; no budget increases or production changes. Pending CI.
