@@ -36,7 +36,6 @@ class Parser:
     def __init__(self, source):
         self.s = source
         self.i = 0
-        self.reference_offsets = set()
 
     def fail(self, why):
         raise Unsupported(f"{self.i}: {why}")
@@ -133,7 +132,6 @@ class Parser:
             m = REF.match(self.s,start)
             if not m:
                 self.fail("invalid Grok reference")
-            self.reference_offsets.add(start)
             self.i = m.end()
             return Expr("reference_capture" if m[2] else "reference",start,m[1],
                         (Expr("field",start,m[2]),Expr("conversion",start,m[3] or "string")) if m[2] else ())
@@ -225,14 +223,19 @@ class Parser:
         result = self.expression()
         if self.i != len(self.s):
             self.fail("unexpected closing token")
-        # Grok expands source text before regex interpretation. Do not
-        # silently treat a token hidden by a class, comment, escape or
-        # other lexical context as a literal. Such contexts require an
-        # independently qualified source expansion implementation.
-        for match in re.finditer(r"%\{", self.s):
-            if match.start() not in self.reference_offsets:
-                raise Unsupported(f"{match.start()}: Grok reference in unsupported context")
         return result
+
+
+def contextual_reference_offsets(source, tree):
+    """Report source openers not represented by ordinary reference atoms.
+
+    Structural inventory may preserve lexical islands, but executable
+    lowering must not silently interpret these openers as literals.
+    """
+    offsets = {node.offset for node in visit(tree)
+               if node.kind in ("reference", "reference_capture")}
+    return tuple(match.start() for match in re.finditer(r"%\{", source)
+                 if match.start() not in offsets)
 
 
 def visit(tree):

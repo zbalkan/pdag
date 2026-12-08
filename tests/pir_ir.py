@@ -8,7 +8,7 @@ Raw capture occurrences are distinct from project field merge semantics.
 """
 from dataclasses import dataclass
 
-from pir_inventory import Parser, Unsupported
+from pir_inventory import Parser, Unsupported, contextual_reference_offsets
 from search_budget import NormalizationResourceError
 
 ASCII = frozenset(range(128))
@@ -150,7 +150,12 @@ class Lowerer:
         return Op(kind,value,children)
 
     def tree(self, name):
-        return Parser(self.definitions[name]).parse()
+        source = self.definitions[name]
+        tree = Parser(source).parse()
+        offsets = contextual_reference_offsets(source, tree)
+        if offsets:
+            raise Unsupported(f"{offsets[0]}: Grok reference in unsupported context")
+        return tree
 
     def rule(self, name, multiline=None):
         if multiline is None:

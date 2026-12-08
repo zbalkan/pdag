@@ -44,11 +44,17 @@ class IRTests(unittest.TestCase):
                 compile_one(source)
 
     def test_contextual_grok_references_rejected(self):
-        for source in ("[%{D}]", "[%{D:x}]", "(?#%{D})a",
-                       r"\%{D}", r"[\%{D}]"):
-            with self.subTest(source=source), self.assertRaises(Unsupported):
-                Lowerer({"D":"a","R":source}).rule("R")
-        self.assertEqual(fullmatch(Lowerer({"D":"a","R":"%{D}"}).rule("R"),b"a"),())
+        from pir_registry import InterningLowerer
+        for cls in (Lowerer, InterningLowerer):
+            for source in ("[%{D}]", "[%{D:x}]", "(?#%{D})a",
+                           r"\%{D}", r"[\%{D}]"):
+                with self.subTest(lowerer=cls.__name__, source=source):
+                    lowerer = cls({"D":"a","R":source,"S":"%{R}","A":"%{D}"})
+                    for name in ("R", "S", "R"):
+                        with self.assertRaisesRegex(Unsupported, "Grok reference in unsupported context"):
+                            lowerer.rule(name)
+                    self.assertEqual(lowerer.active, [])
+                    self.assertEqual(fullmatch(lowerer.rule("A"), b"a"), ())
 
     def test_combined_depth_and_recovery(self):
         defs={"R":"(?:"*40+"%{D}"+")"*40,

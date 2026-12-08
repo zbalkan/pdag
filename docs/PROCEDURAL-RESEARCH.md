@@ -633,3 +633,14 @@ explicit alternative joins, safe literal compression and Unicode
 representation comparisons are approved research directions, not completed
 implementations. Backend selection is deferred. No fixture exclusions or
 production changes were made at this architectural checkpoint.
+
+## Resumption: inventory and executable lowering boundary
+
+Separate structural parsing from executable dialect restrictions. The
+inventory retains lexical islands; lowering rejects source reference
+openers not represented by ordinary reference atoms, including transitively
+referenced definitions. Both independent and interning lowerers use the
+same validation boundary. Keep the original lexical-island assertion;
+verify exact contextual offsets, repeated/transitive rejection and recovery.
+No broader Grok expansion support is claimed. This is the correction for
+CI 48032597126 attempt 3; full requalification remains pending.

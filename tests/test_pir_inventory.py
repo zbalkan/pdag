@@ -1,6 +1,6 @@
 import unittest
 
-from pir_inventory import Parser, Unsupported, visit, inventory
+from pir_inventory import Parser, Unsupported, visit, inventory, contextual_reference_offsets
 from pathlib import Path
 
 
@@ -21,6 +21,8 @@ class InventoryTests(unittest.TestCase):
         source = r"[%{X}|](?#%{Y})\(%{Z}"
         self.assertEqual([x.value for x in self.nodes(source,"reference")],["Z"])
         self.assertFalse(self.nodes(source,"choice"))
+        self.assertEqual(contextual_reference_offsets(source, Parser(source).parse()),
+                         (source.index("%{X}"), source.index("%{Y}")))
         self.assertEqual(len(self.nodes(r"[[[:alnum:]]_]+","posix_class")),1)
 
     def test_dialect_tokens(self):
