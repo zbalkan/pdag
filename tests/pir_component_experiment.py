@@ -6,16 +6,12 @@ lookaround and repetition boundaries intact. This is post-lowering
 factoring, not a new source compiler. Never infer equivalence from labels.
 """
 from dataclasses import dataclass
-from itertools import product
-from pathlib import Path
 import json
-import gc
-import tracemalloc
 from time import perf_counter_ns
 from statistics import median
 
 from pir_ir import Budget, candidates, has_capture
-from pir_registry import InterningLowerer, structure
+from pir_registry import InterningLowerer
 from pir_candidate_graph import Edge, Node
 from search_budget import NormalizationResourceError
 
@@ -105,7 +101,7 @@ def compile_component(root, *, reuse=True, join=False):
                           for i,child in enumerate(op.children))
             nodes += (Node((),("accept",)),)
         elif op.kind == "choice" and not has_capture(op):
-            # Each branch has its own terminal: no FD03 join in FD02.
+            # Preserve separate ordered edges; only FD03 shares the exit.
             nodes = (Node(tuple(Edge(motif(child),1 if join else i+1)
                                 for i,child in enumerate(op.children)),()),)
             nodes += tuple(Node((),("accept",)) for _ in range(1 if join else len(op.children)))

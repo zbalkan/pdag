@@ -39,6 +39,19 @@ class JoinExperimentTests(unittest.TestCase):
 
     def test_join_retains_duplicate_occurrences(self):
         root = InterningLowerer({"R":"a|a"}).rule("R")
+        separate = compile_component(root)
         program = compile_component(root,join=True)
-        self.assertEqual(measure(program)["nodes"],2)
-        self.assertEqual(list(program.candidates(b"a")),[(1,()),(1,())])
+        # Choice exits are local to the root component. The branch
+        # sequence is independently represented and shared.
+        choice = program.components[program.root]
+        original = separate.components[separate.root]
+        self.assertEqual(len(choice),2)
+        self.assertEqual(len(original),3)
+        self.assertEqual(len(choice[0].edges),2)
+        self.assertEqual([edge.target for edge in choice[0].edges],[1,1])
+        self.assertEqual([edge.target for edge in original[0].edges],[1,2])
+        self.assertEqual(measure(separate)["nodes"]-measure(program)["nodes"],1)
+        expected = list(candidates(root,b"a",0,Budget()))
+        self.assertEqual(expected,[(1,()),(1,())])
+        self.assertEqual(list(separate.candidates(b"a")),expected)
+        self.assertEqual(list(program.candidates(b"a")),expected)

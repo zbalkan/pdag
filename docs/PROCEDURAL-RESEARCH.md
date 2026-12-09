@@ -798,3 +798,14 @@ scale and eight Zeek/Bro definitions with bounded synthetic witnesses.
 Build timing is instrumented and not a clean latency benchmark. Resource
 outcomes are explicit, not ordinary rejection. No final backend choice.
 Qualification pending.
+
+CI 48246312035 failed identically on all three platforms: 236/237
+passed, test_join_retains_duplicate_occurrences expected two total
+nodes but observed four. The joined choice has two local nodes; its
+shared branch sequence contributes two more. Correct the structural
+assertion to inspect root-local exits, preserve both ordered edges,
+verify exactly one node reduction versus the separate-exit control,
+and compare both complete streams against the independent IR, including
+duplicate occurrences. No executable algorithm or resource limit changed.
+Remove unused imports and clarify the choice-exit comment. FD03 benchmark
+was not reached; qualification pending.
