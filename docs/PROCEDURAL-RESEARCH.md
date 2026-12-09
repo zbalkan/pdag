@@ -809,3 +809,31 @@ and compare both complete streams against the independent IR, including
 duplicate occurrences. No executable algorithm or resource limit changed.
 Remove unused imports and clarify the choice-exit comment. FD03 benchmark
 was not reached; qualification pending.
+
+## FD02/FD03 disposition and FD06 qualification
+
+CI 48248119842 at f67c131 passed all four jobs (237 tests per OS).
+At 128 references, retained traced allocations for interned IR,
+shared separate-exit components and joined components were respectively
+7422/34734/34526 bytes on all OS. Median microseconds Linux
+796.1/1749.3/1713.9; Windows 1686/3195.9/3202.4; macOS
+1065.8/2404.6/4186.9. Work for acceptance 1667/2820/2820; for
+rejected suffix 2947/4611/4611. All eight Zeek/Bro roots have only
+one component and no join benefit. 63/64 ordinary comparisons agree;
+one resource case in each representation. Reject these component
+implementations for production consideration, not all conceivable
+component designs. Preserve evidence and tests. Retain interned IR,
+outer PDAG and R03 failure reuse as research baseline, not a production
+migration or final FD08 decision.
+
+FD06 compresses only consecutive singleton predicates across
+nonaccepting, single-successor, singly referenced nodes, after ordering.
+Preserve sibling order, raw candidate multiplicity and identities.
+No capture, assertion, commitment or join crossing. Recompute/remap
+any specialization separately; this experiment disables specialization.
+Charge inspected bytes; resource timing intentionally not claimed
+identical. Compare uncompressed/compacted graphs both with and without
+R03 failure reuse, including typed records and exact raw streams,
+terminal prefixes, shared joins, nonzero offsets and resource recovery.
+Measure synthetic common prefixes and the existing Zeek/Bro family.
+All changes research-only; CI pending.

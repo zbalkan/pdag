@@ -197,3 +197,15 @@ oracles. No production migration without a separate acceptance decision.
   [procedural graph](https://github.com/zbalkan/pdag/blob/406c371/tests/pir_candidate_graph.py),
   [compiler](https://github.com/zbalkan/pdag/blob/406c371/tests/pir_compiled.py),
   [interning](https://github.com/zbalkan/pdag/blob/406c371/tests/pir_registry.py).
+
+## Research disposition — 9 December 2026
+
+[CI 48248119842](https://github.com/zbalkan/pdag/actions/runs/48248119842)
+qualifies FD02/FD03 feasibility but does not support adoption of the
+current executable component layouts. Interned IR consumes less retained
+memory and work in tested workloads; no meaningful corpus join benefit.
+The permitted architectural directions remain valid, but these prototypes
+are rejected for production consideration. Retain their reproducible
+research controls. Continue with the interned IR and explicit outer PDAG
+baseline, qualified R03 continuation reuse, and FD06/FD04/FD05/FD07 gates.
+No production migration or final backend selection is implied.
