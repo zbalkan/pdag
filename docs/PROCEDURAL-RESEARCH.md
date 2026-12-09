@@ -771,3 +771,30 @@ Measure component/node/edge counts and work/timing on selector-disjoint
 repeated complex definitions at 1/8/32/128 occurrences. This is a bounded
 post-lowering synthetic feasibility control, not a source-level solution
 or representative corpus performance qualification. No production changes.
+
+CI 48182602336 at 00e931d passed all four jobs, 234 discovery tests per OS.
+Direct released Grok graph comparison: eight of eight rejection agreements;
+whole-expression IR with sequence reuse completes two and exhausts six.
+R03 closes for the eight pinned cases only; no production adoption.
+FD02 shared component nodes at 1/8/32/128 occurrences: 24/31/55/151,
+expanded 24/178/706/2818. Identical work across both layouts and OS;
+128-occurrence median latency in microseconds expanded/shared:
+Linux 1875.3/1818.8, Windows 3452.7/3150.1, macOS 1582.1/1560.7.
+Structural benefit relative to expanded components does not establish
+benefit over existing interned IR. Retain provisional experiment only.
+
+## FD03 — explicit alternative exits and stronger FD02 control
+
+Join only terminal exits of a capture-free choice component, whose
+alternatives already have the same continuation. Keep branch order,
+duplicate candidates, opaque commitment/capture boundaries and all
+caller continuations. No arbitrary state merging, prefix factoring or
+failure cache. Compare exact ordered streams, nonzero offsets, duplicate
+alternatives and cross-path rejection. Compare existing interned IR,
+shared separate-exit components and shared joined components, including
+retained and peak traced Python allocations from complete compilation,
+work and uninstrumented execution timing. Use the existing synthetic
+scale and eight Zeek/Bro definitions with bounded synthetic witnesses.
+Build timing is instrumented and not a clean latency benchmark. Resource
+outcomes are explicit, not ordinary rejection. No final backend choice.
+Qualification pending.

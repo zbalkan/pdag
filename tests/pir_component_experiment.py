@@ -9,11 +9,13 @@ from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
 import json
+import gc
+import tracemalloc
 from time import perf_counter_ns
 from statistics import median
 
 from pir_ir import Budget, candidates, has_capture
-from pir_registry import InterningLowerer
+from pir_registry import InterningLowerer, structure
 from pir_candidate_graph import Edge, Node
 from search_budget import NormalizationResourceError
 
@@ -74,13 +76,14 @@ class Program:
             del raw[checkpoint:]
 
 
-def compile_component(root, *, reuse=True):
+def compile_component(root, *, reuse=True, join=False):
     """Factor eligible composite occurrences; retain branch source order.
 
     Each component is a separate immutable acyclic graph. Use a single
     terminal for each path, with no merging of equal-valued sibling edges.
     A choice alternative that is a sequence remains one ordered call.
     Capture-bearing subtrees are opaque unless they are the root sequence.
+    join=True permits only the explicit common exit of a capture-free choice.
     """
     components = []
     index = {}
@@ -103,9 +106,9 @@ def compile_component(root, *, reuse=True):
             nodes += (Node((),("accept",)),)
         elif op.kind == "choice" and not has_capture(op):
             # Each branch has its own terminal: no FD03 join in FD02.
-            nodes = (Node(tuple(Edge(motif(child),i+1)
+            nodes = (Node(tuple(Edge(motif(child),1 if join else i+1)
                                 for i,child in enumerate(op.children)),()),)
-            nodes += tuple(Node((),("accept",)) for _ in op.children)
+            nodes += tuple(Node((),("accept",)) for _ in range(1 if join else len(op.children)))
         else:
             nodes = (Node((Edge(op,1),),()),Node((),("accept",)))
         components[identifier] = nodes
